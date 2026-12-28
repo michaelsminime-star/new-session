@@ -175,7 +175,7 @@ export function resolve() { // derive world positions of attached objects from t
       const ch = children(p);
       p.levels.forEach((z, li) => { const it = ch.filter(o => o.at.level === li); const pk = packLevel(p, it) || it.map(() => ({ lx: 0, ly: 0 }));
         it.forEach((o, i) => { const c = toWorld(p, pk[i].lx, pk[i].ly); o.x = c[0]; o.y = c[1]; o.rot = mod(p.rot + (pk[i].turn ? 90 : 0), 360); }); });
-    } else if (p.kind === 'truck') { for (const o of children(p)) { const q = toWorld(p, 0, -p.d * 0.27); o.x = q[0]; o.y = q[1]; o.rot = mod(p.rot + 90, 360); }
+    } else if (p.kind === 'truck') { for (const o of children(p)) { const across = !!p.loadAcross, e = env(o), len = across ? e.d : e.w; const q = toWorld(p, 0, -p.d / 2 - (p.bedOver || 0) + len / 2); o.x = q[0]; o.y = q[1]; o.rot = mod(p.rot + (across ? 0 : 90), 360); } // load's rear end sits bedOver inches past the tailgate
     } else if (p.kind === 'forklift') { const c = forkLoad(p); if (c) { if (c.at.rel === undefined) c.at.rel = mod(Math.round((c.rot - p.rot) / 90) * 90, 360); c.rot = mod(p.rot + c.at.rel, 360); const q = toWorld(p, 0, carriedLy(p, c)); c.x = q[0]; c.y = q[1]; } }
   }
 }
@@ -375,6 +375,8 @@ export function conflicts() {
       else if (tall(o) && ov(mr, a)) P('err', `${t.name}: open mirror hits ${o.name}`, t.id, o.id);
       else if (tall(o) && ov(bp.mirror, a)) P('warn', `${t.name}: mirrors would clip ${o.name} while backing in (${fmt(t.mirrors)}″ wide with mirrors out)`, t.id, o.id); }
     if (bp.noseFront && (mr.x0 < SITE.garage.x0 || mr.x1 > SITE.garage.x1)) P('warn', `${t.name}: with mirrors out it is not lined up inside the overhead-door opening (opening position is estimated)`, t.id);
+    for (const c of children(t)) { const a = aabb(c), b = aabb(t), side = Math.max(b.x0 - a.x0, a.x1 - b.x1, 0), sideY = Math.max(b.y0 - a.y0, a.y1 - b.y1, 0); if (!inside(a)) P('err', `${c.name} on ${t.name} sticks out through the wall`, c.id, t.id);
+      for (const o of fl) if (o !== t && o.kind !== 'zone' && env(o).h > baseZ(c) && ov(a, o.kind === 'forklift' ? pbox(bodyPoly(o)) : aabb(o))) P('err', `${c.name} on ${t.name} overhangs into ${o.name}`, c.id, o.id); }
     for (const c of children(t)) if (st.mezz && aabb(t).y1 > REAR && baseZ(c) + env(c).h > SITE.mezzZ) P('warn', `${c.name} on ${t.name} stands ${fmt(baseZ(c) + env(c).h)}″ high — above the provisional mezzanine underside`, c.id, t.id);
   }
   for (const f of fl.filter(o => o.kind === 'forklift')) { const c = forkLoad(f); if (c && st.mezz && aabb(c).y1 > REAR && f.forkZ + env(c).h > SITE.mezzZ) P('warn', `Raised load on ${f.name} is above the provisional mezzanine underside`, f.id); }
