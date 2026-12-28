@@ -42,13 +42,13 @@ export const CAT = {
   bench: { name: 'CAT 6-ft workbench', cat: WB, kind: 'bench', w: 72, d: 25, h: 42, note: 'Costco adjustable workbench' },
   toolcab: { name: 'Tool cabinet', cat: WB, kind: 'cabinet', w: 48, d: 24, h: 42, est: true, note: 'Example, editable' },
   forklift: { name: 'Forklift (Toyota LPG)', cat: V, kind: 'forklift', w: 36, d: 132, h: 84, forkLen: 42, forksIncluded: true, maxLift: 170, forkZ: 0, note: 'Measured 132 × 36, max lift 170″. Unconfirmed whether 132″ includes forks; fork length 42″, mast/guard height, capacity and turning radius are assumptions/unknown.' },
-  truck: { name: 'GMC Sierra SLE', cat: V, kind: 'truck', w: 81, d: 240, h: 78, mirrors: 96, bedZ: 34, est: true, note: 'PLACEHOLDER envelope — year/cab/bed not supplied. 81″ body and 96″ across the open mirrors are typical Sierra 1500 figures from memory, not measured. Backs in tail-first, mirrors out, so the nose faces the overhead door.' },
+  truck: { name: 'GMC Sierra SLE', cat: V, kind: 'truck', w: 81, d: 240, h: 78, mirrors: 96, bedZ: 34, loadAcross: true, est: true, note: 'PLACEHOLDER envelope — year/cab/bed not supplied. 81″ body and 96″ across the open mirrors are typical Sierra 1500 figures from memory, not measured. Backs in tail-first, mirrors out, so the nose faces the overhead door.' },
   dronecart: { name: 'Drone on rolling cart', cat: DR, kind: 'load', w: 48, d: 48, h: 48, est: true, cart: true, note: 'Folded drone strapped to a plywood dolly on casters (from your photo). About 4 × 4 × 4 ft — your estimate, not measured. Rolled by hand; not forklift-lifted.' },
   t100: { name: 'DJI T100', cat: DR, kind: 'load', w: 54, d: 48, h: 44, weight: 165, est: true, pallet: true, note: 'Estimated crate envelope. Folded aircraft is 43.5 × 49.8 × 38.4 (DJI), not packaging.' },
   t70p: { name: 'DJI T70P', cat: DR, kind: 'load', w: 50, d: 40, h: 44, weight: 123, est: true, pallet: true, note: 'Estimated crate envelope. Folded w/ DB2160 is 45.7 × 35.4 × 37.8, not packaging.' },
   t50: { name: 'DJI T50', cat: DR, kind: 'load', w: 47.2, d: 37.4, h: 31.5, weight: 176, pallet: true, note: 'Dealer-reported pallet shipment; verify configuration.' },
   t25p: { name: 'DJI T25P', cat: DR, kind: 'load', w: 47.2, d: 31.5, h: 37.4, weight: 106, pallet: true, note: 'Dealer-reported box; verify.' },
-  roadrunner: { name: 'Road Runner V1', cat: TE, kind: 'load', w: 84, d: 60, h: 66, weight: 865, est: true, forkPockets: true, unverifiedSupport: true, note: 'ESTIMATED envelope, ~865 lb dry. Fork-pocket lifting and rack support are ASSUMED — verify on the unit.' },
+  roadrunner: { name: 'Road Runner V1', cat: TE, kind: 'load', w: 93, d: 60, h: 66, weight: 865, est: true, forkPockets: true, unverifiedSupport: true, note: 'About 93″ wide: you reported it sticks out about 6″ past each side of the truck, and the truck body is taken as 81″ (itself an estimate). Depth 60″ and height 66″ are still estimates; ~865 lb dry. Fork-pocket lifting and rack support are ASSUMED — verify on the unit.' },
   pallet: { name: 'Empty pallet 40 × 42', cat: TE, kind: 'pallet', w: 40, d: 42, h: 5.5, weight: 40, note: 'Pallet height 5.5″ assumed' },
   spreader: { name: 'T100 spreader (boxed)', cat: AC, kind: 'load', w: 38.3, d: 36.5, h: 39.2, weight: 57, hand: true, note: 'Dealer-reported boxed' },
   db2160: { name: 'DB2160 battery (boxed)', cat: AC, kind: 'load', w: 18.1, d: 10.9, h: 14.5, weight: 36, hand: true, battery: true, note: 'Dealer-reported boxed. Battery storage needs separate fire/storage review.' },
@@ -83,7 +83,7 @@ export function newState(name = 'Untitled') {
 export function make(type, props = {}) {
   const c = CAT[type] || CAT.custom;
   const o = { id: 'o' + (S.seq++), type: CAT[type] ? type : 'custom', name: c.name, kind: c.kind, x: 0, y: 0, rot: 0, w: c.w, d: c.d, h: c.h };
-  for (const k of ['weight', 'est', 'mirrors', 'bedZ', 'cart', 'portable', 'on', 'hand', 'battery', 'forkPockets', 'unverifiedSupport', 'slots', 'forkLen', 'forksIncluded', 'maxLift', 'forkZ', 'keepClear']) if (c[k] !== undefined) o[k] = c[k];
+  for (const k of ['weight', 'est', 'mirrors', 'bedZ', 'loadAcross', 'cart', 'portable', 'on', 'hand', 'battery', 'forkPockets', 'unverifiedSupport', 'slots', 'forkLen', 'forksIncluded', 'maxLift', 'forkZ', 'keepClear']) if (c[k] !== undefined) o[k] = c[k];
   if (c.pallet) o.pallet = true;
   if (c.kind === 'rack') { o.beams = [...c.beams]; o.upright = 3; }
   if (c.kind === 'shelf') o.levels = shelfLevels(c.h, c.nLevels);
