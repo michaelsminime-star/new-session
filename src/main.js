@@ -232,7 +232,7 @@ function refresh(light) {
 function renderStatus() {
   const m = lastM, f = v => Math.round(v).toLocaleString();
   $('#status').innerHTML = `<span><b>${esc(S().name)}</b></span><span>Floor area <b>${f(m.floor)} sq ft</b> (measured)</span><span>Equipment footprint <b>${f(m.equip)}</b> · vehicles <b>${f(m.vehicles)}</b> · floor loads <b>${f(m.loads)}</b> sq ft</span>
-  <span>Repair area <b>${f(m.repair)}</b> · shooting area <b>${f(m.shoot)} sq ft</b></span><span>Rack positions <b>${m.occ}/${m.pos}</b> used <span class="muted">(theoretical)</span></span><span>Narrowest rack aisle <b>${m.minAisle === null ? '—' : ftin(m.minAisle)}</b></span>
+  <span>Repair area <b>${f(m.repair)}</b> · shooting area <b>${f(m.shoot)} sq ft</b></span><span>Rack pallet positions <b>${m.occ}/${m.pos}</b> used <span class="muted">(theoretical)</span> · floor bays for carts <b>${m.inBays}/${m.bays}</b></span><span>Narrowest rack aisle <b>${m.minAisle === null ? '—' : ftin(m.minAisle)}</b></span>
   <span>Major items placed <b>${m.placed}/${m.tgt}</b>, stored on racks <b>${m.stored}</b></span><span class="${m.errs ? 'err' : 'ok'}"><b>${m.errs}</b> conflicts</span><span class="${m.warns ? 'warn' : 'ok'}"><b>${m.warns}</b> warnings</span><span class="muted">Planning aid only — not an engineering or safety certification</span>`;
 }
 
@@ -279,9 +279,10 @@ function pSel() {
     const L = M.rackLevels(o), A = M.rackAisle(o);
     h += `<h4>Rack bays & beam levels <span class="tag e">provisional</span></h4><div class="row">${fld('Upright width ″', 'upright', o.upright)}${fld('Positions per level', 'slots', o.slots, 'min="1" max="4" step="1"')}</div>
     <div class="muted">Clear beam ${fmt(M.rackClear(o))}″ → ${fmt(M.rackClear(o) / o.slots)}″ per position (needs load + ${S().settings.sideClr}″). Clear aisle: ${A.sides.map(s => `${fmt(s.dist)}″ to ${esc(s.what)}`).join(' / ')}.</div>
+    <label><input type="checkbox" data-k="floorClear" ${o.floorClear ? 'checked' : ''}> Keep the floor level clear for rolling drone carts</label>
     <table><tr><th>Level</th><th>Beam top ″</th><th>Clear ht</th><th>Loads</th></tr>` + L.map((z, li) => { const ls = []; for (let si = 0; si < o.slots; si++) { const l = M.slotLoad(o, li, si); if (l) { const f = M.slotFit(o, li, l); ls.push(`<span class="${f.lvl === 'no' ? 'err' : f.lvl === 'warn' ? 'warn' : 'ok'}" title="${esc(f.msgs.join('; '))}">P${si + 1}: ${esc(l.name)}</span>`); } else ls.push(`<span class="muted">P${si + 1}: empty</span>`); }
       const wt = M.children(o).filter(c => c.at.level === li).reduce((s, c) => s + (c.weight || 0), 0), ch = M.clearHeight(o, li);
-      return `<tr><td>L${li}</td><td>${li === 0 ? 'floor' : `<input type="number" step="1" data-k="beam:${li - 1}" value="${z}"> <button data-act="delbeam:${li - 1}" title="Remove level">×</button>`}</td><td>${ch === Infinity ? 'open' : fmt(ch) + '″'}</td><td>${ls.join('<br>')}${wt ? `<br><span class="muted">${wt} lb (beam rating not supplied)</span>` : ''}</td></tr>`; }).join('') + `</table><div class="row"><button data-act="addbeam">+ Add beam level</button></div>`;
+      return `<tr><td>L${li}</td><td>${li === 0 ? (o.floorClear ? 'floor · carts only' : 'floor') : `<input type="number" step="1" data-k="beam:${li - 1}" value="${z}"> <button data-act="delbeam:${li - 1}" title="Remove level">×</button>`}</td><td>${ch === Infinity ? 'open' : fmt(ch) + '″'}</td><td>${ls.join('<br>')}${wt ? `<br><span class="muted">${wt} lb (beam rating not supplied)</span>` : ''}</td></tr>`; }).join('') + `</table><div class="row"><button data-act="addbeam">+ Add beam level</button></div>`;
     const types = ['t100', 't70p', 't50', 't25p', 'roadrunner'];
     h += `<h4>What fits where (palletised, one per position)</h4><table><tr><th></th>${L.map((z, i) => `<th>L${i}</th>`).join('')}</tr>` + types.map(t => { const probe = { ...M.make(t), rot: o.rot }; S().seq--; return `<tr><td>${CAT[t].name}</td>` + L.map((z, li) => { const f = M.slotFit(o, li, probe); return `<td class="${f.lvl === 'no' ? 'err' : f.lvl === 'warn' ? 'warn' : 'ok'}" title="${esc(f.msgs.join('; '))}">${f.lvl === 'no' ? '✕' : f.lvl === 'warn' ? '△' : '✓'}</td>`; }).join('') + '</tr>'; }).join('') + '</table><div class="muted">✓ fits by dimensions · △ fits with caveats (hover) · ✕ does not fit. Width-wise orientation; rotate the load to test the other way. A dimensional fit is not a load-rating or safety approval.</div>';
   }
@@ -315,7 +316,7 @@ function pInv() {
   let h = `<h4>Inventory to place</h4><div class="note">Target counts are editable. The default 5/5/5/5 drone mix is a placeholder — the real model mix was not specified (≈20 drones + 3 Road Runner V1).</div><table><tr><th>Item</th><th>Target</th><th>In scene</th><th>Stored</th><th>Unplaced</th><th></th></tr>`;
   for (const k of keys) { const t = S().targets[k] ?? 0, i = m.inv[k] || { scene: 0, stored: 0 }, rem = t - i.scene; h += `<tr><td>${esc(CAT[k]?.name || k)}</td><td><input type="number" min="0" step="1" data-k="tgt:${k}" value="${t}"></td><td>${i.scene}</td><td>${i.stored}</td><td class="${rem > 0 ? 'warn' : 'ok'}">${Math.max(0, rem)}</td><td><button data-add="${k}">+1</button></td></tr>`; }
   h += `</table><div class="row"><button data-act="addall">Add all unplaced to the floor</button></div><div class="muted">“Stored” = on a rack or shelf. “In scene” includes items on the floor or forks. Items are added palletised where that is the catalogue default.</div>`;
-  h += `<h4>Space summary</h4><table><tr><td>Interior floor area</td><td>${m.floor.toFixed(0)} sq ft <span class="tag m">measured</span></td></tr><tr><td>Rear storage zone</td><td>${(W * REAR / 144).toFixed(1)} sq ft</td></tr><tr><td>Racks & shelving footprint</td><td>${m.equip.toFixed(0)} sq ft</td></tr><tr><td>Marked repair area</td><td>${m.repair.toFixed(0)} sq ft</td></tr><tr><td>Marked shooting area</td><td>${m.shoot.toFixed(0)} sq ft</td></tr><tr><td>Vehicles footprint</td><td>${m.vehicles.toFixed(0)} sq ft</td></tr><tr><td>Loads standing on floor</td><td>${m.loads.toFixed(0)} sq ft</td></tr><tr><td>Rack positions (levels × positions)</td><td>${m.pos} theoretical, ${m.occ} occupied</td></tr><tr><td>Narrowest clear rack aisle</td><td>${m.minAisle === null ? '—' : fmt(m.minAisle) + '″ (' + ftin(m.minAisle) + ')'}</td></tr></table>
+  h += `<h4>Space summary</h4><table><tr><td>Interior floor area</td><td>${m.floor.toFixed(0)} sq ft <span class="tag m">measured</span></td></tr><tr><td>Rear storage zone</td><td>${(W * REAR / 144).toFixed(1)} sq ft</td></tr><tr><td>Racks & shelving footprint</td><td>${m.equip.toFixed(0)} sq ft</td></tr><tr><td>Marked repair area</td><td>${m.repair.toFixed(0)} sq ft</td></tr><tr><td>Marked shooting area</td><td>${m.shoot.toFixed(0)} sq ft</td></tr><tr><td>Vehicles footprint</td><td>${m.vehicles.toFixed(0)} sq ft</td></tr><tr><td>Loads standing on floor</td><td>${m.loads.toFixed(0)} sq ft</td></tr><tr><td>Rack pallet positions (beam levels × positions)</td><td>${m.pos} theoretical, ${m.occ} occupied</td></tr><tr><td>Rack floor bays kept clear for carts</td><td>${m.bays}, ${m.inBays} in use</td></tr><tr><td>Narrowest clear rack aisle</td><td>${m.minAisle === null ? '—' : fmt(m.minAisle) + '″ (' + ftin(m.minAisle) + ')'}</td></tr></table>
   <div class="muted">Floor area, load footprint and clear aisle width are different things: a rack position existing does not mean a given crate fits it, and a footprint fitting does not mean the forklift can reach it.</div>`;
   h += `<h4>Rack occupancy</h4>` + (S().objects.filter(o => o.kind === 'rack').map(r => `<div class="chk info" data-sel="${r.id}">${esc(r.name)}: ${M.children(r).length}/${M.rackLevels(r).length * r.slots} positions</div>`).join('') || '<div class="muted">No racks.</div>');
   return h;
@@ -366,6 +367,7 @@ $('#panel').addEventListener('change', e => {
     else if (k === 'pallet') { const a = M.aabb(o); if (o.at && !o.at.fork && !v) { toast('Take the load down before removing its pallet.', true); return; } o.pallet = v; if (!o.at) { const b = M.aabb(o); o.x += a.x0 - b.x0; o.y += a.y0 - b.y0; } }
     else if (k === 'forksIncluded') o.forksIncluded = v;
     else if (k === 'on') o.on = v;
+    else if (k === 'floorClear') o.floorClear = v;
     else if (k === 'loadAcross') o.loadAcross = v === '1';
     else if (k === 'bedOver' && isFinite(v)) o.bedOver = v;
     else if (['upright', 'forkLen', 'maxLift', 'keepClear', 'mirrors', 'bedZ'].includes(k) && v >= 0 && k !== 'bedOver') { o[k] = v; if (k === 'maxLift') o.forkZ = Math.min(o.forkZ, v); }
@@ -417,7 +419,13 @@ function forkCmd(c) {
 // ---------- pointer interaction ----------
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 function setRay(e) { const r = renderer.domElement.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(ndc, cam()); }
-function hit(e) { setRay(e); const h = ray.intersectObjects(objRoot.children, true).filter(x => x.object.isMesh); for (const x of h) { let p = x.object; while (p && !p.userData.id) p = p.parent; if (p) return p.userData.id; } return null; }
+function pickAlong(maxDist, skipId) { // first object along the current ray; something stored in/on a rack or shelf wins over the unit holding it
+  const ids = [], pts = []; for (const x of ray.intersectObjects(objRoot.children, true)) { if (!x.object.isMesh || x.distance > maxDist) continue; let p = x.object; while (p && !p.userData.id) p = p.parent; if (!p || p.userData.id === skipId || ids.includes(p.userData.id)) continue; ids.push(p.userData.id); pts.push(x.point.y); }
+  if (!ids.length) return null; const first = M.byId(ids[0]); let k = 0;
+  if (first && ['rack', 'shelf', 'bench', 'truck'].includes(first.kind)) { const j = ids.findIndex(id => { const o = M.byId(id); return o && o.at && o.at.id === first.id; }); if (j > 0) k = j; }
+  return { id: ids[k], z: pts[k], parentZ: pts[0], parent: ids[0] };
+}
+function hit(e) { setRay(e); const r = pickAlong(1e9); return r ? r.id : null; }
 function floorPt(e) { setRay(e); const v = new THREE.Vector3(); return ray.ray.intersectPlane(floorPlane, v) ? v : null; }
 let drag = null;
 renderer.domElement.addEventListener('pointerdown', e => {
@@ -435,7 +443,7 @@ renderer.domElement.addEventListener('pointermove', e => {
 window.addEventListener('pointerup', e => {
   if (!drag) return; const d = drag; drag = null; pctl.enabled = octl.enabled = true;
   if (d.empty) { if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4 && sel) { sel = null; refresh(); } return; }
-  if (d.moved) commit(d.before); else renderPanelX();
+  if (d.moved) { const o = M.byId(d.id), r = o && M.rollIn(o); if (r) toast(r.err || r.msg, !!r.err); commit(d.before); } else renderPanelX();
 });
 window.addEventListener('keydown', e => {
   if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return; if (sim.mode) return simKey(e); const o = sel && M.byId(sel), k = e.key, meta = e.metaKey || e.ctrlKey;
@@ -465,7 +473,7 @@ function compare() {
 function help() { modal(`<h2>How to use the planner</h2>
 <p><b>View.</b> Drag empty space to orbit, right-drag or ⇧-drag to pan, scroll to zoom. <b>Plan</b> gives a top-down floor plan (rear wall at top); <b>Fit</b> resets the camera.</p>
 <p><b>Edit.</b> Click a catalogue item to add it. Click to select; drag to move — everything snaps to the 6″ floor grid by its nearest edge. <kbd>R</kbd> rotates 90°, arrows nudge 6″, <kbd>⌘D</kbd> duplicates, <kbd>⌫</kbd> removes, <kbd>⌘Z</kbd> / <kbd>⇧⌘Z</kbd> undo/redo. Exact sizes, beam heights and positions are typed in the Selection tab and are never rounded.</p>
-<p><b>Racks.</b> Select a rack to edit beam elevations, positions per level, and to see which drone crates fit each level. Green/red floor zones show the access aisle in front of each rack against the required stacking aisle.</p>
+<p><b>Drone carts under racks.</b> Rack floor levels are kept clear for the drones on rolling carts. Drag a cart onto a rack in the editor, or roll it under one in walk mode and press <kbd>E</kbd>, and it parks in the nearest free floor bay. Untick the option on a rack to use its floor level for pallets.</p><p><b>Racks.</b> Select a rack to edit beam elevations, positions per level, and to see which drone crates fit each level. Green/red floor zones show the access aisle in front of each rack against the required stacking aisle.</p>
 <p><b>Forklift.</b> Open the Forklift tab (or select the forklift and use the keys). Drive the forks under a palletised load, match the fork height, <b>Pick up</b>; drive to a bay, raise above the beam, drive in, <b>Set down</b>. “Align to a rack bay” jumps there for you. Un-palletised cartons and bins are placed by hand from their own Selection panel onto shelves or the workbench.</p>
 <p><b>Inventory.</b> Set how many of each drone and Road Runner you need, add them, and watch what is still unplaced.</p>
 <p><b>Walk / drive simulation.</b> Click <b>▶ Walk / drive</b> to stand in the room. WASD and the mouse move you around. Look at a carton or bin and press <kbd>E</kbd> to carry it; look at a shelf, the bench or the floor and press <kbd>E</kbd> again to put it down. Look at the forklift and press <kbd>E</kbd> to drive: W/S, A/D steer, <kbd>R</kbd>/<kbd>F</kbd> forks, <kbd>Space</kbd> picks up or sets down a pallet. <kbd>X</kbd> removes whatever you are looking at; <kbd>Q</kbd> frees the mouse so you can add shelving or drones from the left list — they appear in front of you. The forklift’s 80″ turning radius and speeds are assumptions, not Toyota’s figures.</p><p><b>Layouts.</b> Auto-saved in this browser. Save named layouts, start from presets A/B/C, compare them side by side, and export/import JSON files.</p>
@@ -505,7 +513,7 @@ function simStop() {
   const b = sim.before; if (snap() !== b) commit(b); else refresh();
 }
 function fwdVec() { return [-Math.sin(sim.yaw), -Math.cos(sim.yaw)]; }
-function simTarget() { ray.setFromCamera(new THREE.Vector2(0, 0), pcam); for (const x of ray.intersectObjects(objRoot.children, true)) { if (!x.object.isMesh || x.distance > 120) continue; let p = x.object; while (p && !p.userData.id) p = p.parent; if (!p || p.userData.id === sim.held) continue; const o = M.byId(p.userData.id); if (o) return { o, z: x.point.y }; } return null; }
+function simTarget() { ray.setFromCamera(new THREE.Vector2(0, 0), pcam); const r = pickAlong(120, sim.held); if (!r) return null; const held = sim.held && M.byId(sim.held); if (held && r.id !== r.parent) return { o: M.byId(r.parent), z: r.parentZ }; const o = M.byId(r.id); return o ? { o, z: r.z } : null; } // while carrying something, aim at the shelf itself
 function mount(f) { if (sim.held) return say('Put the box down before getting on the forklift.', true); sim.mode = 'drive'; sim.f = f.id; pFork.id = f.id; sim.v = 0; sim.lyaw = 0; say('On the forklift. W/S drive, A/D steer, R/F forks up/down, Space pick up / set down, E get off.'); }
 function dismount() { const f = M.byId(sim.f), L = M.forkLength(f); sim.mode = 'walk'; sim.v = 0; let ok = false;
   for (const [lx, ly] of [[-f.w / 2 - 16, 10], [f.w / 2 + 16, 10], [0, L / 2 + 16]]) { const p = M.toWorld(f, lx, ly); if (walkFree(p[0], p[1])) { sim.px = p[0]; sim.py = p[1]; ok = true; break; } }
@@ -515,6 +523,8 @@ function simUse() {
   if (sim.held) { const o = M.byId(sim.held), keep = o.at;
     if (!o.cart && !o.portable && t && (t.o.kind === 'shelf' || t.o.kind === 'bench')) { let li = 0; t.o.levels.forEach((z, i) => { if (z <= t.z + 5) li = i; }); delete o.at; const e = M.handPlace(o, t.o, li); if (e) { o.at = keep; say(e, true); } else { sim.held = null; say(`Placed ${o.name} on ${t.o.name}, level ${li}.`); } }
     else { delete o.at; const rd = (o.cart || o.portable) ? 16 + Math.max(o.w, o.d) / 2 : 34; o.x = sim.px + fw[0] * rd; o.y = sim.py + fw[1] * rd; o.rot = Math.round(o.rot / 90) * 90 % 360; M.snapObj(o); const a = M.aabb(o);
+      const inRack = o.cart && S().objects.find(q => q.kind === 'rack' && !q.at && M.ov(a, M.aabb(q)));
+      if (inRack) { o.x = sim.px + fw[0] * (rd + 14); o.y = sim.py + fw[1] * (rd + 14); const r = M.rollIn(o) || { err: 'Push the cart further under the rack to park it there.' }; if (r.err) { o.at = keep; say(r.err, true); } else { sim.held = null; say(r.msg); } return refresh(true); }
       const bad = a.x0 < 0 || a.y0 < 0 || a.x1 > W || a.y1 > D || M.fixedBlock(a, M.env(o).h) || S().objects.some(q => q !== o && !q.at && q.kind !== 'zone' && M.ov(a, M.aabb(q)));
       if (bad) { o.at = keep; say('No room to put it down there.', true); } else { sim.held = null; say(`Put ${o.name} down.`); } }
     return refresh(true);
@@ -522,7 +532,7 @@ function simUse() {
   if (!t) return; const o = t.o;
   if (o.kind === 'forklift') return mount(o);
   if (o.kind === 'light') { o.on = !o.on; say(`${o.name} switched ${o.on ? 'on' : 'off'}.`); return refresh(true); }
-  if (o.cart && !o.at) return simGrab(o);
+  if (o.cart && (!o.at || (o.at.level === 0 && M.byId(o.at.id)?.kind === 'rack'))) { if (o.at) delete o.at; return simGrab(o); }
   if (M.isHand(o) && !(o.at && o.at.fork)) { o.at = { hand: true, z: 30 }; sim.held = o.id; say(`Carrying ${o.name}${o.weight ? ' (' + o.weight + ' lb)' : ''}. Look at a shelf or the floor and press E to put it down.`); return refresh(true); }
   if (o.kind === 'load' || o.kind === 'pallet') say(M.isLiftable(o) ? `${o.name} is too heavy to carry — use the forklift.` : `${o.name} must be palletised first (press P), then moved with the forklift.`, true);
 }
@@ -548,7 +558,7 @@ function simTick(t) {
   if (sim.mode === 'walk') {
     const fw = fwdVec(), rt = [Math.cos(sim.yaw), -Math.sin(sim.yaw)], mz = (k.w ? 1 : 0) - (k.s ? 1 : 0), mx = (k.d ? 1 : 0) - (k.a ? 1 : 0), sp = (k.shift ? 110 : 58) * dt / (mz && mx ? 1.414 : 1);
     const nx = sim.px + (fw[0] * mz + rt[0] * mx) * sp, ny = sim.py + (fw[1] * mz + rt[1] * mx) * sp;
-    const hc = sim.held && M.byId(sim.held), cartHit = (x, y) => { if (!hc || !(hc.cart || hc.portable)) return false; const rd = 16 + Math.max(hc.w, hc.d) / 2, cx = x + fw[0] * rd, cy = y + fw[1] * rd, ft = M.foot(hc), a = { x0: cx - ft[0] / 2, x1: cx + ft[0] / 2, y0: cy - ft[1] / 2, y1: cy + ft[1] / 2 }; return a.x0 < 0 || a.y0 < 0 || a.x1 > W || a.y1 > D || M.fixedBlock(a, M.env(hc).h) || S().objects.some(q => q !== hc && !q.at && q.kind !== 'zone' && M.ov(a, M.aabb(q))); };
+    const hc = sim.held && M.byId(sim.held), cartHit = (x, y) => { if (!hc || !(hc.cart || hc.portable)) return false; const rd = 16 + Math.max(hc.w, hc.d) / 2, cx = x + fw[0] * rd, cy = y + fw[1] * rd, ft = M.foot(hc), a = { x0: cx - ft[0] / 2, x1: cx + ft[0] / 2, y0: cy - ft[1] / 2, y1: cy + ft[1] / 2 }; return a.x0 < 0 || a.y0 < 0 || a.x1 > W || a.y1 > D || M.fixedBlock(a, M.env(hc).h) || S().objects.some(q => q !== hc && !q.at && q.kind !== 'zone' && !(hc.cart && q.kind === 'rack' && q.floorClear && M.env(hc).h <= M.clearHeight(q, 0)) && M.ov(a, M.aabb(q))); };
     const stuck = cartHit(sim.px, sim.py);
     if (walkFree(nx, sim.py) && (stuck || !cartHit(nx, sim.py))) sim.px = nx; if (walkFree(sim.px, ny) && (stuck || !cartHit(sim.px, ny))) sim.py = ny;
     pcam.position.set(sim.px, EYE, sim.py); pcam.rotation.set(sim.pitch, sim.yaw, 0);
@@ -556,7 +566,7 @@ function simTick(t) {
     const tg = simTarget();
     if (sim.held && (M.byId(sim.held).cart || M.byId(sim.held).portable)) prompt = 'E — set it down here · R — turn it';
     else if (sim.held) prompt = tg && (tg.o.kind === 'shelf' || tg.o.kind === 'bench') ? `E — place on ${tg.o.name}` : 'E — put down on the floor';
-    else if (tg) { const o = tg.o; prompt = o.kind === 'light' ? `E — switch light ${o.on ? 'off' : 'on'} · G — move it · X — remove` : o.portable && !o.at ? `${o.name} · G — move it · X — remove` : o.kind === 'forklift' ? 'E — drive the forklift' : o.cart && !o.at ? `E — roll ${o.name} · X — remove` : M.isHand(o) ? `E — pick up ${o.name}` : (o.kind === 'load' && !o.at ? `${o.name} · P — ${o.pallet ? 'remove pallet' : 'palletise'} · ` : `${o.name} · `) + 'X — remove'; }
+    else if (tg) { const o = tg.o; prompt = o.kind === 'light' ? `E — switch light ${o.on ? 'off' : 'on'} · G — move it · X — remove` : o.portable && !o.at ? `${o.name} · G — move it · X — remove` : o.kind === 'forklift' ? 'E — drive the forklift' : o.cart && (!o.at || o.at.level === 0) ? `E — roll ${o.name} · X — remove` : M.isHand(o) ? `E — pick up ${o.name}` : (o.kind === 'load' && !o.at ? `${o.name} · P — ${o.pallet ? 'remove pallet' : 'palletise'} · ` : `${o.name} · `) + 'X — remove'; }
   } else {
     const f = M.byId(sim.f); if (!f) { sim.mode = 'walk'; return requestAnimationFrame(simTick); }
     const thr = (k.w ? 1 : 0) - (k.s ? 1 : 0), st = (k.a ? 1 : 0) - (k.d ? 1 : 0), vmax = k.shift ? 16 : 62, want = thr > 0 ? vmax : thr < 0 ? -vmax * 0.7 : 0;
