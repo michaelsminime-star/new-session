@@ -17,7 +17,7 @@ export const SITE = {
   zones: [
     { id: 'bathdoor', name: 'Bathroom door approach (door offset/width unmeasured)', x0: 138, y0: 316, x1: 174, y1: 352, est: true },
   ],
-  garage: { x0: 30, x1: 174, est: true }, // 12 ft brochure opening, offset unmeasured
+  garage: { x0: 24, x1: 168, est: true }, // 12 ft brochure opening, offset unmeasured
 };
 
 const ST = 'Photo / video studio';
@@ -42,7 +42,7 @@ export const CAT = {
   bench: { name: 'CAT 6-ft workbench', cat: WB, kind: 'bench', w: 72, d: 25, h: 42, note: 'Costco adjustable workbench' },
   toolcab: { name: 'Tool cabinet', cat: WB, kind: 'cabinet', w: 48, d: 24, h: 42, est: true, note: 'Example, editable' },
   forklift: { name: 'Forklift (Toyota LPG)', cat: V, kind: 'forklift', w: 36, d: 132, h: 84, forkLen: 42, forksIncluded: true, maxLift: 170, forkZ: 0, note: 'Measured 132 × 36, max lift 170″. Unconfirmed whether 132″ includes forks; fork length 42″, mast/guard height, capacity and turning radius are assumptions/unknown.' },
-  truck: { name: 'GMC Sierra SLE', cat: V, kind: 'truck', w: 84, d: 240, h: 78, est: true, note: 'PLACEHOLDER envelope — year/cab/bed and width incl. mirrors not supplied.' },
+  truck: { name: 'GMC Sierra SLE', cat: V, kind: 'truck', w: 81, d: 240, h: 78, mirrors: 96, bedZ: 34, est: true, note: 'PLACEHOLDER envelope — year/cab/bed not supplied. 81″ body and 96″ across the open mirrors are typical Sierra 1500 figures from memory, not measured. Backs in tail-first, mirrors out, so the nose faces the overhead door.' },
   dronecart: { name: 'Drone on rolling cart', cat: DR, kind: 'load', w: 48, d: 48, h: 48, est: true, cart: true, note: 'Folded drone strapped to a plywood dolly on casters (from your photo). About 4 × 4 × 4 ft — your estimate, not measured. Rolled by hand; not forklift-lifted.' },
   t100: { name: 'DJI T100', cat: DR, kind: 'load', w: 54, d: 48, h: 44, weight: 165, est: true, pallet: true, note: 'Estimated crate envelope. Folded aircraft is 43.5 × 49.8 × 38.4 (DJI), not packaging.' },
   t70p: { name: 'DJI T70P', cat: DR, kind: 'load', w: 50, d: 40, h: 44, weight: 123, est: true, pallet: true, note: 'Estimated crate envelope. Folded w/ DB2160 is 45.7 × 35.4 × 37.8, not packaging.' },
@@ -77,13 +77,13 @@ export function fixedBlock(a, h) { // name of a fixed structure that a box (foot
 export let S = null;
 export function setState(s) { S = s; resolve(); }
 export function newState(name = 'Untitled') {
-  return { format: 'landrone-warehouse-v2', rev: 2, name, seq: 1, objects: [], targets: { ...DEFAULT_TARGETS }, settings: { ...DEFAULT_SETTINGS } };
+  return { format: 'landrone-warehouse-v2', rev: 3, name, seq: 1, objects: [], targets: { ...DEFAULT_TARGETS }, settings: { ...DEFAULT_SETTINGS } };
 }
 
 export function make(type, props = {}) {
   const c = CAT[type] || CAT.custom;
   const o = { id: 'o' + (S.seq++), type: CAT[type] ? type : 'custom', name: c.name, kind: c.kind, x: 0, y: 0, rot: 0, w: c.w, d: c.d, h: c.h };
-  for (const k of ['weight', 'est', 'cart', 'portable', 'on', 'hand', 'battery', 'forkPockets', 'unverifiedSupport', 'slots', 'forkLen', 'forksIncluded', 'maxLift', 'forkZ', 'keepClear']) if (c[k] !== undefined) o[k] = c[k];
+  for (const k of ['weight', 'est', 'mirrors', 'bedZ', 'cart', 'portable', 'on', 'hand', 'battery', 'forkPockets', 'unverifiedSupport', 'slots', 'forkLen', 'forksIncluded', 'maxLift', 'forkZ', 'keepClear']) if (c[k] !== undefined) o[k] = c[k];
   if (c.pallet) o.pallet = true;
   if (c.kind === 'rack') { o.beams = [...c.beams]; o.upright = 3; }
   if (c.kind === 'shelf') o.levels = shelfLevels(c.h, c.nLevels);
@@ -146,6 +146,7 @@ export function slotLoad(r, li, si) { return S.objects.find(o => o.at && o.at.id
 export function baseZ(o) {
   if (!o.at) return 0; if (o.at.hand) return o.at.z || 0; const p = byId(o.at.id); if (!p) return 0;
   if (o.at.fork) return p.forkZ;
+  if (p.kind === 'truck') return p.bedZ ?? 34;
   if (p.kind === 'rack') return rackLevels(p)[o.at.level] ?? 0;
   return p.levels[o.at.level] ?? 0;
 }
@@ -174,6 +175,7 @@ export function resolve() { // derive world positions of attached objects from t
       const ch = children(p);
       p.levels.forEach((z, li) => { const it = ch.filter(o => o.at.level === li); const pk = packLevel(p, it) || it.map(() => ({ lx: 0, ly: 0 }));
         it.forEach((o, i) => { const c = toWorld(p, pk[i].lx, pk[i].ly); o.x = c[0]; o.y = c[1]; o.rot = mod(p.rot + (pk[i].turn ? 90 : 0), 360); }); });
+    } else if (p.kind === 'truck') { for (const o of children(p)) { const q = toWorld(p, 0, -p.d * 0.27); o.x = q[0]; o.y = q[1]; o.rot = mod(p.rot + 90, 360); }
     } else if (p.kind === 'forklift') { const c = forkLoad(p); if (c) { if (c.at.rel === undefined) c.at.rel = mod(Math.round((c.rot - p.rot) / 90) * 90, 360); c.rot = mod(p.rot + c.at.rel, 360); const q = toWorld(p, 0, carriedLy(p, c)); c.x = q[0]; c.y = q[1]; } }
   }
 }
@@ -224,6 +226,11 @@ export function naiveAisle() { // NOT a manufacturer figure
 export function reqAisle() { return S.settings.reqAisle || naiveAisle(); }
 export function accessZone(r) { const A = rackAisle(r), a = aabb(r), n = A.best.n, q = reqAisle();
   return { x0: n[0] > 0 ? a.x1 : n[0] < 0 ? a.x0 - q : a.x0, x1: n[0] > 0 ? a.x1 + q : n[0] < 0 ? a.x0 : a.x1, y0: n[1] > 0 ? a.y1 : n[1] < 0 ? a.y0 - q : a.y0, y1: n[1] > 0 ? a.y1 + q : n[1] < 0 ? a.y0 : a.y1, ok: A.best.dist >= q - 0.01, dist: A.best.dist, n };
+}
+export function mirrorRect(t) { return rectLocal(t, -t.mirrors / 2, t.d * 0.17, t.mirrors / 2, t.d * 0.25); }
+export function backInPath(t) { // strip the truck (mirrors out) sweeps between its parked spot and the wall its nose faces
+  const n = dir(t, 0, 1), dist = n[1] > 0 ? D - t.y : n[1] < 0 ? t.y : n[0] > 0 ? W - t.x : t.x;
+  return { mirror: rectLocal(t, -t.mirrors / 2, t.d * 0.25, t.mirrors / 2, dist), body: rectLocal(t, -t.w / 2, t.d / 2, t.w / 2, dist), noseFront: n[1] > 0 };
 }
 export function keepZone(o) { return rectLocal(o, -o.w / 2, o.d / 2, o.w / 2, o.d / 2 + o.keepClear); }
 
@@ -359,6 +366,17 @@ export function conflicts() {
     if (hit) { P('err', `${a.name} overlaps ${b.name}`, a.id, b.id); continue; }
     for (const [f, o] of [[a, b], [b, a]]) if (f.kind === 'forklift' && polyOv(forkPoly(f), aabb(o)) && !isLiftable(o) && o.kind !== 'rack' && f.forkZ < env(o).h) P('err', `${f.name} forks run into ${o.name}`, f.id, o.id);
   }
+  for (const t of fl.filter(o => o.kind === 'truck' && o.mirrors > o.w)) {
+    const mr = mirrorRect(t), bp = backInPath(t), tall = o => env(o).h >= 40;
+    if (!inside(mr)) P('err', `${t.name}: open mirrors (${fmt(t.mirrors)}″ across) hit the wall where it is parked`, t.id);
+    for (const r of SITE.fixed) if (ov(mr, r) || ov(bp.mirror, r)) P('warn', `${t.name}: mirrors would clip ${r.name} backing in (${fmt(t.mirrors)}″ wide with mirrors out)`, t.id);
+    for (const o of fl) { if (o === t || o.kind === 'zone') continue; const a = o.kind === 'forklift' ? pbox(bodyPoly(o)) : aabb(o);
+      if (ov(bp.body, a)) P('warn', `${o.name} is in the path ${t.name} backs in along`, o.id, t.id);
+      else if (tall(o) && ov(mr, a)) P('err', `${t.name}: open mirror hits ${o.name}`, t.id, o.id);
+      else if (tall(o) && ov(bp.mirror, a)) P('warn', `${t.name}: mirrors would clip ${o.name} while backing in (${fmt(t.mirrors)}″ wide with mirrors out)`, t.id, o.id); }
+    if (bp.noseFront && (mr.x0 < SITE.garage.x0 || mr.x1 > SITE.garage.x1)) P('warn', `${t.name}: with mirrors out it is not lined up inside the overhead-door opening (opening position is estimated)`, t.id);
+    for (const c of children(t)) if (st.mezz && aabb(t).y1 > REAR && baseZ(c) + env(c).h > SITE.mezzZ) P('warn', `${c.name} on ${t.name} stands ${fmt(baseZ(c) + env(c).h)}″ high — above the provisional mezzanine underside`, c.id, t.id);
+  }
   for (const f of fl.filter(o => o.kind === 'forklift')) { const c = forkLoad(f); if (c && st.mezz && aabb(c).y1 > REAR && f.forkZ + env(c).h > SITE.mezzZ) P('warn', `Raised load on ${f.name} is above the provisional mezzanine underside`, f.id); }
   const q = reqAisle(), src = st.reqAisle ? 'your required stacking aisle' : 'naive lower bound (not a forklift spec)';
   for (const r of fl.filter(o => o.kind === 'rack')) {
@@ -394,7 +412,7 @@ export function metrics() {
 function P(type, x0, y0, rot = 0, props = {}) { const o = make(type, { rot, ...props }); const [fw, fd] = foot(o); o.x = x0 + fw / 2; o.y = y0 + fd / 2; S.objects.push(o); return o; }
 function stock() { // fill racks/shelves so the layout starts with realistic contents
   const racks = S.objects.filter(o => o.kind === 'rack');
-  for (const k of ['roadrunner', 't100', 't70p', 't50', 't25p']) { let n = S.targets[k] || 0;
+  for (const k of ['roadrunner', 't100', 't70p', 't50', 't25p']) { let n = (S.targets[k] || 0) - S.objects.filter(o => o.type === k).length;
     for (const r of racks) rackLevels(r).forEach((z, li) => { for (let si = 0; si < r.slots && n > 0; si++) { if (slotLoad(r, li, si)) continue; const o = make(k, { rot: r.rot }); if (slotFit(r, li, o).lvl === 'no' || (k === 'roadrunner' && li > 0)) { S.seq--; continue; } o.at = { id: r.id, level: li, slot: si }; S.objects.push(o); n--; } }); }
   const put = (type, p, li) => { const o = make(type); S.objects.push(o); if (handPlace(o, p, li)) { S.objects.splice(S.objects.indexOf(o), 1); S.seq--; } };
   S.objects.filter(o => ['ezrect', 'cat77', 'atlas77'].includes(o.type)).forEach((p, i) => { put('carton', p, 1); put('carton', p, 1); put('c12000', p, 2); put(i ? 'cooling' : 'nozzle', p, 3); put('db2160', p, 0); put('db2160', p, 0); });
@@ -404,7 +422,7 @@ function stock() { // fill racks/shelves so the layout starts with realistic con
   resolve();
 }
 export function preset(key) {
-  const prev = S; S = newState(); const common = () => { P('elecpanel', 120, 0); P('truck', 12, 444); };
+  const prev = S; S = newState(); const common = () => { P('elecpanel', 120, 0); const t = P('truck', 36, 444); const rr = make('roadrunner', { at: { id: t.id, bed: true } }); S.objects.push(rr); resolve(); };
   const park = () => P('forklift', 126, 432), bay = (x0, y0) => P('repairzone', x0, y0, 0, { name: 'Repair bay' });
   const floorStuff = (dx, dy) => { P('t100open', dx, dy); P('t50', 120, 378); for (const [x, y] of [[36, 300], [66, 294], [36, 330]]) P('carton', x, y); stock(); };
   const service = () => { // rear zone: shelving on the left wall, repair bay centre-left, shooting corner beside the bathroom
@@ -417,13 +435,14 @@ export function preset(key) {
     P('rack120d', 6, 12, 90, { name: 'Deep rack L1', slots: 1 }); P('rack108', 204, 12, 90, { name: 'Rack R1' }); service();
   } else if (key === 'C') { S.name = 'C · Maximum racks, repair bay shares the aisle';
     P('rack108', 6, 12, 90, { name: 'Rack L1' }); P('rack108', 6, 126, 90, { name: 'Rack L2' }); P('rack108', 204, 12, 90, { name: 'Rack R1' }); P('rack108', 204, 126, 90, { name: 'Rack R2' });
-    bay(57, 150); P('ezrect', 234, 246, 90); P('cat77', 0, 246, 90); P('atlas77', 0, 323, 90); P('foldtable', 66, 324, 90); P('bench', 186, 438, 90); P('toolcab', 192, 510, 90); P('partsbin', 198, 558, 90); park(); common(); P('dronecart', 114, 570); P('dronecart', 114, 618); P('dronecart', 114, 666); floorStuff(66, 158);
+    bay(57, 150); P('ezrect', 234, 246, 90); P('cat77', 0, 246, 90); P('atlas77', 0, 323, 90); P('foldtable', 66, 324, 90); P('bench', 186, 438, 90); P('toolcab', 192, 510, 90); P('partsbin', 198, 558, 90); park(); common(); P('dronecart', 126, 570); P('dronecart', 126, 618); P('dronecart', 126, 666); floorStuff(66, 158);
   } else { S.name = 'Empty shell'; P('forklift', 126, 432); common(); }
   const s = S; S = prev; return s;
 }
 export function migrate(j) { // returns {state, notes}
   if (j && j.format === 'landrone-warehouse-v2' && Array.isArray(j.objects)) {
-    if (!j.rev) { for (const o of j.objects) if (o.kind === 'rack' && (o.h === 168 || o.h === 144) && Math.max(0, ...(o.beams || [])) <= 120) o.h = 120; j.rev = 2; } // racks switched to 10 ft frames at the owner's request
+    if ((j.rev || 0) < 3) { for (const o of j.objects) if (o.kind === 'truck' && o.mirrors === undefined) { o.mirrors = Math.max(96, o.w + 12); o.bedZ = 34; } }
+    if (!j.rev) { for (const o of j.objects) if (o.kind === 'rack' && (o.h === 168 || o.h === 144) && Math.max(0, ...(o.beams || [])) <= 120) o.h = 120; } j.rev = 3; // racks switched to 10 ft frames at the owner's request
     j.settings = { ...DEFAULT_SETTINGS, ...(j.settings || {}) }; j.targets = { ...DEFAULT_TARGETS, ...(j.targets || {}) }; return { state: j, notes: [] };
   }
   const list = j && (j.scene || j.objects || j.items); if (!Array.isArray(list)) throw new Error('Not a recognised Landrone layout file.');
