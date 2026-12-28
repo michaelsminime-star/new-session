@@ -11,7 +11,7 @@ export const SITE = {
   ceilZ: 360, // user-reported 'about 30 ft', approximate
   fixed: [
     { id: 'bath', name: 'Bathroom', x0: 174, y0: 310, x1: 258, y1: 406, h: 108, est: false, note: 'Footprint measured; height assumed' },
-    { id: 'stair', name: 'Stairs (est.)', x0: 216, y0: 432, x1: 258, y1: 606, h: 144, est: true, slope: true, note: 'Rises from the entry end (floor level at Y = 606) toward the bathroom; open nook underneath. Direction from photo/video; footprint, rise and width unmeasured.' },
+    { id: 'stair', name: 'Stair wall (est.)', x0: 216, y0: 406, x1: 258, y1: 606, h: 144, est: true, slope: true, nookEnd: 516, nookH: 84, note: 'Flat wall from the bathroom to the entry. Under the stair there is an open nook at the bathroom end whose ceiling slopes down to the floor; past that the wall is solid. Layout from site video; all sizes estimated.' },
     { id: 'entry', name: 'Entry (depth est.)', x0: 174, y0: 606, x1: 258, y1: 720, h: 108, est: true, note: 'Partition aligned with shop-facing bathroom wall (user confirmed); depth and door unmeasured' },
   ],
   zones: [
@@ -66,12 +66,13 @@ export const CAT = {
   custom: { name: 'Custom box', cat: SF, kind: 'custom', w: 48, d: 48, h: 48, est: true, note: 'Generic editable obstacle' },
 };
 
-export const DEFAULT_SETTINGS = { reqAisle: null, sideClr: 4, liftClr: 4, maxOverhang: 3, mezz: true };
+export const DEFAULT_SETTINGS = { nookLen: 110, nookH: 84, reqAisle: null, sideClr: 4, liftClr: 4, maxOverhang: 3, mezz: true };
 export const DEFAULT_TARGETS = { dronecart: 3, t100: 5, t70p: 5, t50: 5, t25p: 5, roadrunner: 3 };
 
-export function stairClear(r, y) { return Math.max(0, r.h * (r.y1 - Math.min(Math.max(y, r.y0), r.y1)) / (r.y1 - r.y0)); } // headroom under the sloped stair at depth y
+export function stairClear(r, y) { return y >= r.nookEnd ? 0 : r.nookH * (r.nookEnd - Math.max(y, r.y0)) / (r.nookEnd - r.y0); } // headroom in the under-stair nook at depth y (0 where the wall is solid)
+export function applySite() { const r = SITE.fixed.find(q => q.slope), st = S && S.settings; if (r && st) { r.nookEnd = Math.min(r.y1, r.y0 + Math.max(0, st.nookLen)); r.nookH = Math.max(1, st.nookH); } }
 export function fixedBlock(a, h) { // name of a fixed structure that a box (footprint a, height h) collides with; the under-stair nook admits low items
-  for (const r of SITE.fixed) { if (!ov(a, r)) continue; if (r.slope && h <= stairClear(r, a.y1) - 1) continue; return r.slope && h > 0 ? `${r.name}${a.y0 < r.y1 ? ` — only ${fmt(stairClear(r, a.y1))}″ of headroom under the stair there` : ''}` : r.name; }
+  for (const r of SITE.fixed) { if (!ov(a, r)) continue; if (r.slope && h <= stairClear(r, a.y1) - 1) continue; return r.slope && a.y0 < r.nookEnd ? `${r.name} — only ${fmt(stairClear(r, a.y1))}″ of headroom under the stair there` : r.name; }
   return null;
 }
 export let S = null;
@@ -168,6 +169,7 @@ export function packLevel(shelf, items) { // simple row packing on one shelf lev
   return out;
 }
 export function resolve() { // derive world positions of attached objects from their parents
+  applySite();
   for (const o of S.objects) if (o.at && !o.at.hand && !byId(o.at.id)) delete o.at;
   for (const p of S.objects) {
     if (p.kind === 'rack') for (const o of children(p)) { const c = toWorld(p, slotLx(p, Math.min(o.at.slot, p.slots - 1)), o.at.ly || 0); o.x = c[0]; o.y = c[1]; }
@@ -359,7 +361,7 @@ export function conflicts() {
     const a = aabb(o);
     if (!inside(a)) P('err', `${o.name} extends outside the measured shell`, o.id);
     const hitR = r => o.kind === 'forklift' ? polyOv(envPoly(o), r) : ov(a, r);
-    for (const r of SITE.fixed) if (r.slope && o.kind !== 'forklift' && ov(a, r)) { const cl = stairClear(r, a.y1); if (env(o).h > cl - 1) P('warn', `${o.name} (${fmt(env(o).h)}″ tall) does not fit under the stair there — about ${fmt(cl)}″ of headroom (stair geometry is estimated)`, o.id); }
+    for (const r of SITE.fixed) if (r.slope && o.kind !== 'forklift' && ov(a, r)) { const cl = stairClear(r, a.y1); if (env(o).h > cl - 1) P('warn', a.y0 >= r.nookEnd ? `${o.name} overlaps the solid part of the stair wall (position estimated)` : `${o.name} (${fmt(env(o).h)}″ tall) does not fit in the under-stair nook there — about ${fmt(cl)}″ of headroom (nook size is estimated)`, o.id); }
     for (const r of SITE.fixed) if (!(r.slope && o.kind !== 'forklift') && hitR(r)) P(r.est ? 'warn' : 'err', `${o.name} overlaps ${r.name}${r.est ? ' — that geometry is provisional' : ''}`, o.id);
     for (const z of SITE.zones) if (hitR(z)) P('warn', `${o.name} sits in: ${z.name}`, o.id);
     if (st.mezz && a.y1 > REAR + 0.5 && env(o).h > SITE.mezzZ) P('warn', `${o.name} (${fmt(env(o).h)}″ tall) is under the provisional mezzanine (${SITE.mezzZ}″ est., unmeasured)`, o.id);
