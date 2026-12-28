@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Landrone Warehouse Planner</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;color:#1d2530;background:#e9edf1;overflow:hidden}
+#app{display:grid;grid-template-columns:230px 1fr 330px;grid-template-rows:44px 1fr 30px;height:100vh}
+#top{grid-column:1/4;background:#17212b;color:#fff;display:flex;align-items:center;gap:6px;padding:0 10px;white-space:nowrap;overflow-x:auto}
+#top b.brand{font-size:14px;margin-right:8px;color:#ffb347}
+#top .sep{width:1px;height:22px;background:#3a4856;margin:0 4px}
+button{font:inherit;border:1px solid #b8c2cc;background:#fff;border-radius:5px;padding:4px 9px;cursor:pointer;color:#1d2530}
+button:hover{background:#eef3f8}
+button:disabled{opacity:.45;cursor:default}
+#top button{background:#263544;color:#e8eef4;border-color:#3a4856}
+#top button:hover{background:#34475a}
+#top button.on{background:#ffb347;color:#17212b;border-color:#ffb347}
+#top label{display:flex;align-items:center;gap:3px;color:#c9d3dc;font-size:12px}
+#left,#right{background:#f8fafb;overflow-y:auto;border-right:1px solid #cfd6dd}
+#right{border-right:0;border-left:1px solid #cfd6dd;display:flex;flex-direction:column;overflow:hidden}
+#left h3{margin:10px 10px 4px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#5b6876}
+.cat{display:block;width:calc(100% - 16px);margin:3px 8px;text-align:left;padding:5px 8px}
+.cat small{display:block;color:#6b7785;font-size:11px}
+.cat .e{color:#b26a00}
+#view{position:relative;overflow:hidden;background:#dfe5ea}
+#view canvas{display:block}
+#hint{position:absolute;left:10px;bottom:8px;background:rgba(23,33,43,.78);color:#fff;padding:4px 9px;border-radius:5px;font-size:11.5px;pointer-events:none;max-width:70%}
+#legend{position:absolute;right:10px;top:8px;background:rgba(255,255,255,.9);padding:6px 9px;border-radius:5px;font-size:11px;pointer-events:none;line-height:1.6}
+#legend i{display:inline-block;width:12px;height:12px;vertical-align:-2px;margin-right:5px;border:1px solid #0003}
+#toast{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:#17212b;color:#fff;padding:7px 14px;border-radius:6px;display:none;max-width:80%;z-index:5;box-shadow:0 3px 12px #0005}
+#toast.bad{background:#a12622}
+#status{grid-column:1/4;background:#fff;border-top:1px solid #cfd6dd;display:flex;gap:18px;align-items:center;padding:0 12px;font-size:12px;white-space:nowrap;overflow-x:auto}
+#status b{font-weight:600}
+#tabs{display:flex;border-bottom:1px solid #cfd6dd;background:#eef2f5;flex:none}
+#tabs button{flex:1;border:0;border-radius:0;background:transparent;padding:8px 1px;font-size:11.5px;border-bottom:2px solid transparent}
+#tabs button.on{background:#f8fafb;border-bottom-color:#e8821a;font-weight:600}
+#tabs .n{background:#c62828;color:#fff;border-radius:8px;padding:0 5px;font-size:10px;margin-left:2px}
+#panel{padding:10px;overflow-y:auto;flex:1}
+#panel h4{margin:12px 0 5px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#5b6876;border-bottom:1px solid #dde3e8;padding-bottom:2px}
+#panel h4:first-child{margin-top:0}
+.row{display:flex;gap:6px;margin:4px 0;align-items:center;flex-wrap:wrap}
+.f{display:flex;flex-direction:column;font-size:11px;color:#5b6876;flex:1;min-width:60px}
+.f input,.f select{font:inherit;font-size:13px;color:#1d2530;padding:3px 5px;border:1px solid #b8c2cc;border-radius:4px;width:100%}
+select{font:inherit;padding:3px 5px;border:1px solid #b8c2cc;border-radius:4px;max-width:100%}
+input[type=range]{width:100%}
+table{border-collapse:collapse;width:100%;font-size:12px}
+td,th{padding:3px 4px;border-bottom:1px solid #e3e8ec;text-align:left;vertical-align:top}
+th{font-weight:600;color:#5b6876;font-size:11px}
+td input[type=number]{width:52px;font:inherit;padding:1px 3px}
+.tag{display:inline-block;font-size:10.5px;border-radius:3px;padding:0 5px;margin-left:3px}
+.tag.m{background:#d9f0dd;color:#1b6b2c}.tag.e{background:#ffe6bf;color:#8a5200}
+.ok{color:#1b7a34}.warn{color:#a86400}.err{color:#b3261e}
+.chk{padding:5px 7px;border-left:3px solid #999;background:#fff;margin:4px 0;border-radius:0 4px 4px 0;cursor:pointer;font-size:12px}
+.chk.err{border-color:#c62828}.chk.warn{border-color:#e39a1c}.chk.info{border-color:#4a7fb5}
+.muted{color:#6b7785;font-size:11.5px}
+.note{background:#fff7e6;border:1px solid #f0d49a;border-radius:5px;padding:6px 8px;font-size:11.5px;margin:6px 0}
+#modal{position:fixed;inset:0;background:#0007;display:none;align-items:center;justify-content:center;z-index:20}
+#modal>div{background:#fff;border-radius:8px;max-width:900px;width:92%;max-height:86vh;overflow:auto;padding:16px 20px}
+#modal h2{margin:0 0 8px;font-size:17px}
+kbd{background:#eef2f5;border:1px solid #c8d0d8;border-radius:3px;padding:0 4px;font:11px ui-monospace,Menlo,monospace}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:6px 0}
+#cross,#simhud,#simmsg{display:none}
+body.sim #legend,body.sim #hint{display:none}
+body.sim #cross{display:block;position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 2px #000;pointer-events:none}
+body.sim #simhud{display:block;position:absolute;left:0;right:0;bottom:0;padding:8px 12px;background:linear-gradient(transparent,rgba(10,16,22,.82));color:#fff;pointer-events:none;text-align:center}
+#prompt{font-size:16px;font-weight:600;min-height:22px;text-shadow:0 1px 3px #000}
+#simkeys{font-size:11.5px;opacity:.9;margin-top:3px}
+#simmsg{position:absolute;left:50%;top:60px;transform:translateX(-50%);background:rgba(23,33,43,.9);color:#fff;padding:7px 14px;border-radius:6px;max-width:80%;pointer-events:none}
+#simmsg.bad{background:rgba(161,38,34,.93)}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <b class="brand">LANDRONE · Warehouse Planner</b>
+    <button id="bsim">▶ Walk / drive</button><span class="sep"></span><button id="b3d" class="on">3D</button><button id="bplan">Plan</button><button id="bfit">Fit</button>
+    <span class="sep"></span>
+    <button id="bundo" title="Undo (⌘Z)">↶ Undo</button><button id="bredo" title="Redo (⇧⌘Z)">↷ Redo</button>
+    <span class="sep"></span>
+    <label><input type="checkbox" id="troom" checked>Room lights</label>
+    <label><input type="checkbox" id="tmezz" checked>Mezzanine (est.)</label>
+    <label><input type="checkbox" id="twalls">Full walls</label>
+    <label><input type="checkbox" id="tover" checked>Aisle/clearance overlays</label>
+    <label><input type="checkbox" id="tlabels" checked>Labels</label>
+    <span class="sep"></span>
+    <button id="bexport">Export JSON</button><button id="bimport">Import…</button>
+    <button id="bhelp">Help</button>
+    <input type="file" id="file" accept=".json,application/json" style="display:none">
+  </div>
+  <div id="left"></div>
+  <div id="view">
+    <div id="toast"></div><div id="cross"></div><div id="simmsg"></div><div id="simhud"><div id="prompt"></div><div id="simkeys"></div></div>
+    <div id="legend">
+      <div><i style="background:#f6f7f8"></i>Measured shell / 6″ grid</div>
+      <div><i style="background:#f3c77a"></i>Estimated geometry (unmeasured)</div>
+      <div><i style="background:#7fd08f"></i>Rack access zone – clear</div>
+      <div><i style="background:#ef8a80"></i>Access zone obstructed / conflict</div>
+      <div><i style="background:#8fb7ff"></i>Keep-clear zone</div>
+      <div><i style="background:#ffe28a"></i>Repair bay (work area)</div>
+      <div><i style="background:#a9c9ff"></i>Shooting area</div>
+    </div>
+    <div id="hint">Drag objects to move (6″ snap) · drag empty space to orbit · right-drag or ⇧-drag to pan · scroll to zoom · <b>R</b> rotate · <b>⌫</b> delete</div>
+  </div>
+  <div id="right"><div id="tabs"></div><div id="panel"></div></div>
+  <div id="status"></div>
+</div>
+<div id="modal"><div id="modalbody"></div></div>
+<script>/*__JS__*/</script>
+</body>
+</html>
