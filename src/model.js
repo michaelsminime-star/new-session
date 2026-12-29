@@ -34,6 +34,8 @@ export const CAT = {
   gorilla: { name: 'Costco Gorilla Rack', cat: HS, kind: 'shelf', w: 48, d: 18, h: 72, nLevels: 5, note: 'Advertised 1,000 lb/shelf evenly distributed. Hand-load only.' },
   cat77: { name: 'Costco CAT industrial 77″', cat: HS, kind: 'shelf', w: 77, d: 24, h: 72, nLevels: 4, note: 'Costco.ca CAT 4-level industrial shelving, 77 × 24 × 72 in, listed 2,000 lb per level (evenly distributed), wire decks. Hand-load only — never forklift-load. Confirm stock and price.' },
   atlas77: { name: 'Costco Atlas heavy-duty 77″', cat: HS, kind: 'shelf', w: 77, d: 24, h: 72, nLevels: 4, note: 'Costco.ca Atlas 4-tier heavy-duty industrial/garage shelving, 77 × 24 × 72 in, listed 3,000 lb per tier. Hand-load only — never forklift-load. Was showing unavailable in warehouses; confirm stock.' },
+  chrome60: { name: 'Costco TRINITY chrome 5-tier on wheels 60″', cat: HS, kind: 'shelf', w: 60, d: 24, h: 72, nLevels: 5, portable: true, wheels: true, note: 'Costco.ca TRINITY 5-tier chrome wire shelving rack with wheels, 60 × 24 × 72 in, NSF. Load rating on wheels not confirmed here — check the listing. Hand-load only. Rolls: in walk mode press G to move it.' },
+  chrome48: { name: 'TRINITY chrome 6-tier on wheels 48″', cat: HS, kind: 'shelf', w: 48, d: 18, h: 72, nLevels: 6, portable: true, wheels: true, note: 'TRINITY 6-tier chrome wire rack with wheels, 48 × 18 × 72 in. Listed on Costco’s US site and at Staples Canada; not found on Costco.ca. A related model is listed at 800 lb total on wheels. Hand-load only. Rolls: in walk mode press G to move it.' },
   partsbin: { name: 'Parts-bin shelf', cat: HS, kind: 'shelf', w: 48, d: 18, h: 60, nLevels: 5, est: true, note: 'Example, editable' },
   repairzone: { name: 'Repair bay (floor zone)', cat: WB, kind: 'zone', w: 144, d: 144, h: 1, est: true, note: 'Marked floor area reserved for working on a drone. Benches, tools, the drone and the forklift may be inside it; racks, the truck and rack access aisles should not. Default 12 × 12 ft is a starting guess — size it to the largest unfolded aircraft plus room to walk around.' },
   repairtable: { name: 'Rolling repair table', cat: WB, kind: 'bench', w: 60, d: 48, h: 30, est: true, note: 'Wooden rolling table seen in the walkthrough video; size estimated.' },
@@ -84,7 +86,7 @@ export function newState(name = 'Untitled') {
 export function make(type, props = {}) {
   const c = CAT[type] || CAT.custom;
   const o = { id: 'o' + (S.seq++), type: CAT[type] ? type : 'custom', name: c.name, kind: c.kind, x: 0, y: 0, rot: 0, w: c.w, d: c.d, h: c.h };
-  for (const k of ['weight', 'est', 'mirrors', 'bedZ', 'loadAcross', 'cart', 'portable', 'on', 'hand', 'battery', 'forkPockets', 'unverifiedSupport', 'slots', 'forkLen', 'forksIncluded', 'maxLift', 'forkZ', 'keepClear']) if (c[k] !== undefined) o[k] = c[k];
+  for (const k of ['weight', 'est', 'mirrors', 'bedZ', 'loadAcross', 'cart', 'portable', 'wheels', 'on', 'hand', 'battery', 'forkPockets', 'unverifiedSupport', 'slots', 'forkLen', 'forksIncluded', 'maxLift', 'forkZ', 'keepClear']) if (c[k] !== undefined) o[k] = c[k];
   if (c.pallet) o.pallet = true;
   if (c.kind === 'rack') { o.beams = [...c.beams]; o.upright = 3; o.floorClear = true; }
   if (c.kind === 'shelf') o.levels = shelfLevels(c.h, c.nLevels);

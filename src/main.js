@@ -128,8 +128,9 @@ function buildObj(o) {
     for (const b of o.beams) { for (const sy of [-1, 1]) B(g, w - 2 * u, BEAM_T, 2, 0, b - BEAM_T, sy * (d / 2 - 1), 0xe8821a); B(g, w - 2 * u, 0.6, d - 4, 0, b - 0.6, 0, 0x9aa5b0, 0.45); }
     B(g, w, h, d, 0, 0, 0, 0xffffff, 0.0001); // pick volume
   } else if (o.kind === 'shelf') {
-    for (const sx of [-1, 1]) for (const sy of [-1, 1]) B(g, 1.5, h, 1.5, sx * (w / 2 - 0.75), 0, sy * (d / 2 - 0.75), 0x4a525b);
-    for (const z of o.levels) B(g, w, 1.5, d, 0, z - 1.5, 0, o.type === 'ezrect' ? 0xc9b48a : o.type === 'cat77' ? 0xf2b300 : 0x7d8791, 1, true);
+    const chrome = !!o.wheels;
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) { B(g, chrome ? 1.1 : 1.5, h - (chrome ? 4 : 0), chrome ? 1.1 : 1.5, sx * (w / 2 - 0.75), chrome ? 4 : 0, sy * (d / 2 - 0.75), chrome ? 0xd4d8dc : 0x4a525b); if (chrome) C(g, 4, 1.4, sx * (w / 2 - 0.75), 2, sy * (d / 2 - 0.75), 0x2c3138); }
+    for (const z of o.levels) { if (chrome) { B(g, w, 1, d, 0, z - 1, 0, 0xcfd3d7, 0.35, 0xaeb4ba); for (let x = -w / 2 + 3; x < w / 2; x += 3) B(g, 0.3, 0.3, d, x, z - 0.3, 0, 0xc4c9ce); } else B(g, w, 1.5, d, 0, z - 1.5, 0, o.type === 'ezrect' ? 0xc9b48a : o.type === 'cat77' ? 0xf2b300 : 0x7d8791, 1, true); }
     B(g, w, h, d, 0, 0, 0, 0xffffff, 0.0001);
   } else if (o.type === 'foldtable') {
     const cloth = new THREE.Mesh(UNIT, [logoMat(d / (h - 0.6)), logoMat(d / (h - 0.6)), mat(0x141a2e), mat(0x141a2e), logoMat(w / (h - 0.6)), logoMat(w / (h - 0.6))]); cloth.scale.set(w + 0.6, h - 0.6, d + 0.6); cloth.position.set(0, (h - 0.6) / 2 + 0.3, 0); g.add(cloth);
