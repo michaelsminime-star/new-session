@@ -334,6 +334,16 @@ export function handPlace(o, p, li) {
   if (!packLevel(p, [...items, o])) return 'No room left on that shelf level.';
   o.at = { id: p.id, level: li }; S.objects.splice(S.objects.indexOf(o), 1); S.objects.push(o); resolve(); return null;
 }
+export function rackPlace(o, r, li, si) { // editor shortcut: put a liftable load straight onto a rack position (no forklift driving)
+  if (!isLiftable(o)) return { err: `${o.name} has to be on a pallet (tick “On a 40 × 42 pallet”) before it can go on a pallet rack.` };
+  if (slotLoad(r, li, si)) return { err: `${r.name} level ${li} position ${si + 1} is already occupied.` };
+  const keep = { rot: o.rot, at: o.at }; let best = null;
+  for (const rot of [r.rot, mod(r.rot + 90, 360)]) { o.rot = rot; const f = slotFit(r, li, o); if (!best || (best.f.lvl === 'no' && f.lvl !== 'no')) best = { rot, f }; if (f.lvl === 'ok') break; }
+  if (best.f.lvl === 'no') { o.rot = keep.rot; const e = env(o), need = Math.min(e.w, e.d) + S.settings.sideClr, wide = /too wide/.test(best.f.msgs[0]) && r.slots > 1 && need <= rackClear(r);
+    return { err: `Won't fit: ${best.f.msgs[0]}.` + (wide ? ` Select ${r.name} and set “Positions per level” to 1 — that gives ${fmt(rackClear(r))}″, enough for this.` : '') }; }
+  o.rot = best.rot; o.at = { id: r.id, level: li, slot: si }; resolve();
+  return { msg: `Placed ${o.name} on ${r.name}, level ${li}, position ${si + 1}.` + (best.f.msgs.length ? ' Note: ' + best.f.msgs.join('; ') + '.' : '') };
+}
 export function rollIn(o) { // park a rolling cart in a free floor-level bay of the rack it was left in; returns {msg}|{err}|null
   if (!o.cart || o.at) return null; const r = S.objects.find(q => q.kind === 'rack' && !q.at && o.x > aabb(q).x0 && o.x < aabb(q).x1 && o.y > aabb(q).y0 && o.y < aabb(q).y1); if (!r) return null;
   const lx = toLocal(r, o.x, o.y)[0], order = [...Array(r.slots).keys()].sort((a, b) => Math.abs(slotLx(r, a) - lx) - Math.abs(slotLx(r, b) - lx));

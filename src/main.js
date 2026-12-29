@@ -277,6 +277,8 @@ function pSel() {
     h += `<h4>Handling</h4><label><input type="checkbox" data-k="pallet" ${o.pallet ? 'checked' : ''}> On a 40 × 42 pallet (adds ${PALLET.h}″, assumed)</label>`;
     if (o.pallet) { const oh = M.overhang(o); h += `<div class="${oh.w || oh.d ? 'warn' : 'ok'}">Overhang per side: ${fmt(oh.w)}″ (width) / ${fmt(oh.d)}″ (depth)${oh.w || oh.d ? ' — cargo is larger than the pallet; support unverified' : ''}</div>`; }
     h += `<div class="muted">${M.isLiftable(o) ? 'Forklift can lift this' + (o.forkPockets && !o.pallet ? ' (fork pockets assumed)' : '') + '.' : 'Not forklift-liftable until palletised.'}</div>`;
+    if (!o.at && !o.cart) { const rs = S().objects.filter(p => p.kind === 'rack' && !p.at);
+      h += `<h4>Put on a pallet rack</h4>` + (rs.length ? `<div class="row"><select id="rp">${rs.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select><select id="rl"></select><select id="rs"></select></div><div class="row"><button data-act="rackput">Place on this rack position</button></div><div class="muted">Puts it straight there without driving the forklift. Top level is the last one in the list. It checks size only, not weight rating or whether the forklift can really reach.</div>` : '<div class="muted">No pallet racks in the layout.</div>'); }
     if (M.isHand(o) && !o.at) { const ps = S().objects.filter(p => p.kind === 'shelf' || p.kind === 'bench');
       h += ps.length ? `<div class="row"><select id="hp">${ps.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select><select id="hl"></select><button data-act="hand">Place by hand</button></div>` : '<div class="muted">Add a hand shelf or workbench to place this by hand.</div>'; }
   }
@@ -351,12 +353,13 @@ function pNotes() {
 // ---------- panel events ----------
 function fillHand() { const p = $('#hp') && M.byId($('#hp').value); if (p) $('#hl').innerHTML = levelOptions(p); }
 function fillAlign() { const r = $('#ar') && M.byId($('#ar').value); if (!r) return; const pl = $('#al').value, ps = $('#as').value; $('#al').innerHTML = levelOptions(r); $('#as').innerHTML = Array.from({ length: r.slots }, (_, i) => `<option value="${i}">Position ${i + 1}</option>`).join(''); if (pl && pl < M.rackLevels(r).length) $('#al').value = pl; if (ps && ps < r.slots) $('#as').value = ps; }
-const afterPanel = () => { fillHand(); fillAlign(); };
+function fillRackPut() { const r = $('#rp') && M.byId($('#rp').value); if (!r) return; const L = M.rackLevels(r); $('#rl').innerHTML = levelOptions(r); $('#rl').value = String(L.length - 1); $('#rs').innerHTML = Array.from({ length: r.slots }, (_, i) => `<option value="${i}">Position ${i + 1}</option>`).join(''); const free = Array.from({ length: r.slots }, (_, i) => i).find(i => !M.slotLoad(r, L.length - 1, i)); if (free !== undefined) $('#rs').value = String(free); }
+const afterPanel = () => { fillHand(); fillAlign(); fillRackPut(); };
 const _rp = renderPanel; // wrap to populate dependent selects
 function renderPanelX() { _rp(); afterPanel(); }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; renderPanelX(); } });
 $('#panel').addEventListener('change', e => {
-  const t = e.target, k = t.dataset.k; if (t.id === 'hp') return fillHand(); if (t.id === 'ar') return fillAlign(); if (t.id === 'fsel') { pFork.id = t.value; sel = t.value; return refresh(); }
+  const t = e.target, k = t.dataset.k; if (t.id === 'hp') return fillHand(); if (t.id === 'rp') return fillRackPut(); if (t.id === 'rl' || t.id === 'rs') return; if (t.id === 'ar') return fillAlign(); if (t.id === 'fsel') { pFork.id = t.value; sel = t.value; return refresh(); }
   if (!k) return; const v = t.type === 'checkbox' ? t.checked : t.type === 'number' ? parseFloat(t.value) : t.value, o = sel && M.byId(sel);
   act(() => {
     if (k === 'layname') S().name = v || 'Untitled';
@@ -376,7 +379,7 @@ $('#panel').addEventListener('change', e => {
     else if (k === 'loadAcross') o.loadAcross = v === '1';
     else if (k === 'bedOver' && isFinite(v)) o.bedOver = v;
     else if (['upright', 'forkLen', 'maxLift', 'keepClear', 'mirrors', 'bedZ'].includes(k) && v >= 0 && k !== 'bedOver') { o[k] = v; if (k === 'maxLift') o.forkZ = Math.min(o.forkZ, v); }
-    else if (k === 'slots') o.slots = Math.max(1, Math.min(4, Math.round(v) || 1));
+    else if (k === 'slots') { o.slots = Math.max(1, Math.min(4, Math.round(v) || 1)); const out = M.children(o).filter(c => c.at.slot >= o.slots); for (const c of out) M.detach(c); if (out.length) toast(`${out.length} item(s) no longer had a position on ${o.name} and were moved to the floor: ${out.map(c => c.name).join(', ')}.`, true); }
     else if (k.startsWith('beam:') && v > 0) { const s = [...o.beams].sort((a, b) => a - b); const moved = s[+k.slice(5)]; o.beams[o.beams.indexOf(moved)] = v; }
     else if (k.startsWith('lvl:') && v >= 0) o.levels[+k.slice(4)] = v;
   });
@@ -399,6 +402,7 @@ $('#panel').addEventListener('click', e => {
   if (!o) return;
   if (a === 'rot') rotateSel(); else if (a === 'dup') dupSel(); else if (a === 'del') delSel();
   else if (a === 'detach') act(() => M.detach(o));
+  else if (a === 'rackput') { const r = M.byId($('#rp').value), b = snap(), res = M.rackPlace(o, r, +$('#rl').value, +$('#rs').value); if (res.err) toast(res.err, true); else { commit(b); toast(res.msg, / Note: /.test(res.msg)); } }
   else if (a === 'loadrr') { if (M.children(o).length) return toast('The bed already has a load on it.', true); act(() => { const free = S().objects.find(q => q.type === 'roadrunner' && !q.at) || (() => { const q = M.make('roadrunner'); S().objects.push(q); return q; })(); free.at = { id: o.id, bed: true }; }); }
   else if (a === 'hand') { const p = M.byId($('#hp').value), li = +$('#hl').value; const b = snap(), err = M.handPlace(o, p, li); if (err) toast(err, true); else { commit(b); toast(`Placed on ${p.name}, level ${li}`); } }
   else if (a === 'addbeam') act(() => { const top = Math.max(0, ...o.beams); o.beams.push(Math.min(o.h - 6, top + 54)); });
@@ -479,7 +483,7 @@ function help() { modal(`<h2>How to use the planner</h2>
 <p><b>View.</b> Drag empty space to orbit, right-drag or ⇧-drag to pan, scroll to zoom. <b>Plan</b> gives a top-down floor plan (rear wall at top); <b>Fit</b> resets the camera.</p>
 <p><b>Edit.</b> Click a catalogue item to add it. Click to select; drag to move — everything snaps to the 6″ floor grid by its nearest edge. <kbd>R</kbd> rotates 90°, arrows nudge 6″, <kbd>⌘D</kbd> duplicates, <kbd>⌫</kbd> removes, <kbd>⌘Z</kbd> / <kbd>⇧⌘Z</kbd> undo/redo. Exact sizes, beam heights and positions are typed in the Selection tab and are never rounded.</p>
 <p><b>Drone carts under racks.</b> Rack floor levels are kept clear for the drones on rolling carts. Drag a cart onto a rack in the editor, or roll it under one in walk mode and press <kbd>E</kbd>, and it parks in the nearest free floor bay. Untick the option on a rack to use its floor level for pallets.</p><p><b>Racks.</b> Select a rack to edit beam elevations, positions per level, and to see which drone crates fit each level. Green/red floor zones show the access aisle in front of each rack against the required stacking aisle.</p>
-<p><b>Forklift.</b> Open the Forklift tab (or select the forklift and use the keys). Drive the forks under a palletised load, match the fork height, <b>Pick up</b>; drive to a bay, raise above the beam, drive in, <b>Set down</b>. “Align to a rack bay” jumps there for you. Un-palletised cartons and bins are placed by hand from their own Selection panel onto shelves or the workbench.</p>
+<p><b>Putting something on a rack.</b> Quickest way: click the item (a Road Runner, a crated drone), and in the Selection tab use <b>Put on a pallet rack</b> — pick the rack, the level (the last one is the top) and the position, then <b>Place</b>. If it says the item is too wide, select the rack and set <b>Positions per level</b> to 1. Or do it the real way with the forklift, below.</p><p><b>Forklift.</b> Open the Forklift tab (or select the forklift and use the keys). Drive the forks under a palletised load, match the fork height, <b>Pick up</b>; drive to a bay, raise above the beam, drive in, <b>Set down</b>. “Align to a rack bay” jumps there for you. Un-palletised cartons and bins are placed by hand from their own Selection panel onto shelves or the workbench.</p>
 <p><b>Inventory.</b> Set how many of each drone and Road Runner you need, add them, and watch what is still unplaced.</p>
 <p><b>Walk / drive simulation.</b> Click <b>▶ Walk / drive</b> to stand in the room. WASD and the mouse move you around. Look at a carton or bin and press <kbd>E</kbd> to carry it; look at a shelf, the bench or the floor and press <kbd>E</kbd> again to put it down. Look at the forklift and press <kbd>E</kbd> to drive: W/S, A/D steer, <kbd>R</kbd>/<kbd>F</kbd> forks, <kbd>Space</kbd> picks up or sets down a pallet. <kbd>X</kbd> removes whatever you are looking at; <kbd>Q</kbd> frees the mouse so you can add shelving or drones from the left list — they appear in front of you. The forklift’s 80″ turning radius and speeds are assumptions, not Toyota’s figures.</p><p><b>Full screen.</b> Click <b>⛶ Full screen</b> in the top bar to hide the side panels and fill the screen with the view; click it again or press <kbd>Esc</kbd> to bring them back.</p><p><b>Layouts.</b> Auto-saved in this browser. Save named layouts, start from presets A/B/C, compare them side by side, and export/import JSON files.</p>
 <p class="note">Amber = estimated or unmeasured. This is a planning aid only; it does not certify any layout as safe. See the Assumptions tab.</p>`); }
