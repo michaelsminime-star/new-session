@@ -27,7 +27,7 @@ const R = 'Pallet racks', HS = 'Hand-loaded shelving', WB = 'Workbench & tools',
 export const CAT = {
   rack96: { name: 'Double-pallet rack · 96″ beam', cat: R, kind: 'rack', w: 102, d: 48, h: 120, beams: [60, 120], slots: 2, est: true, note: 'Provisional footprint: clear beam + assumed 3″ uprights' },
   rack108: { name: 'Double-pallet rack · 108″ beam', cat: R, kind: 'rack', w: 114, d: 48, h: 120, beams: [60, 120], slots: 2, est: true, note: 'Provisional footprint' },
-  rack120d: { name: 'Deep rack · 120″ beam × 60″', cat: R, kind: 'rack', w: 126, d: 60, h: 120, beams: [78], slots: 2, est: true, note: 'Provisional alternative for T100 / oversized cargo' },
+  rack120d: { name: 'Deep rack · 120″ beam × 60″', cat: R, kind: 'rack', w: 126, d: 60, h: 120, beams: [60, 120], slots: 2, est: true, note: 'Provisional alternative for T100 / oversized cargo' },
   rack60: { name: 'Single-pallet rack · 60″ beam', cat: R, kind: 'rack', w: 66, d: 48, h: 120, beams: [56, 112], slots: 1, est: true, note: 'Provisional footprint' },
   ezrect: { name: 'EZ Rect hand shelving', cat: HS, kind: 'shelf', w: 48, d: 24, h: 96, nLevels: 5, note: 'Direct Warehouse advertised example. Hand-load only.' },
   trinity: { name: 'Costco TRINITY 4-tier', cat: HS, kind: 'shelf', w: 48, d: 24, h: 72, nLevels: 4, note: 'Listed 800 lb/shelf on feet. Hand-load only — never forklift-load.' },
@@ -80,7 +80,7 @@ export function fixedBlock(a, h) { // name of a fixed structure that a box (foot
 export let S = null;
 export function setState(s) { S = s; resolve(); }
 export function newState(name = 'Untitled') {
-  return { format: 'landrone-warehouse-v2', rev: 4, name, seq: 1, objects: [], targets: { ...DEFAULT_TARGETS }, settings: { ...DEFAULT_SETTINGS } };
+  return { format: 'landrone-warehouse-v2', rev: 5, name, seq: 1, objects: [], targets: { ...DEFAULT_TARGETS }, settings: { ...DEFAULT_SETTINGS } };
 }
 
 export function make(type, props = {}) {
@@ -465,7 +465,7 @@ export function preset(key) {
   if (key === 'A') { S.name = 'A · Rear racks + separate repair bay';
     P('rack108', 6, 12, 90, { name: 'Rack L1' }); P('rack108', 204, 12, 90, { name: 'Rack R1' }); service();
   } else if (key === 'B') { S.name = 'B · Deep Road Runner bay + rack + repair bay';
-    P('rack120d', 6, 12, 90, { name: 'Deep rack L1', slots: 1 }); P('rack108', 204, 12, 90, { name: 'Rack R1' }); service();
+    P('rack120d', 6, 12, 90, { name: 'Deep rack L1' }); P('rack108', 204, 12, 90, { name: 'Rack R1' }); service();
   } else if (key === 'C') { S.name = 'C · Maximum racks, repair bay shares the aisle';
     P('rack108', 6, 12, 90, { name: 'Rack L1' }); P('rack108', 6, 126, 90, { name: 'Rack L2' }); P('rack108', 204, 12, 90, { name: 'Rack R1' }); P('rack108', 204, 126, 90, { name: 'Rack R2' });
     bay(57, 150); P('ezrect', 234, 246, 90); P('cat77', 0, 246, 90); P('atlas77', 0, 323, 90); P('foldtable', 66, 324, 90); P('bench', 186, 438, 90); P('toolcab', 192, 510, 90); P('partsbin', 198, 558, 90); park(); common(); P('dronecart', 126, 570); P('dronecart', 126, 618); P('dronecart', 126, 666); floorStuff(66, 158);
@@ -474,9 +474,10 @@ export function preset(key) {
 }
 export function migrate(j) { // returns {state, notes}
   if (j && j.format === 'landrone-warehouse-v2' && Array.isArray(j.objects)) {
+    if ((j.rev || 0) < 5) { for (const o of j.objects) if (o.type === 'rack120d' && Array.isArray(o.beams) && o.beams.length === 1 && o.beams[0] === 78 && !j.objects.some(c => c.at && c.at.id === o.id && c.at.level === 1)) o.beams = [60, 120]; }
     if ((j.rev || 0) < 4) { for (const o of j.objects) if (o.kind === 'rack' && o.floorClear === undefined) o.floorClear = true; }
     if ((j.rev || 0) < 3) { for (const o of j.objects) if (o.kind === 'truck' && o.mirrors === undefined) { o.mirrors = Math.max(96, o.w + 12); o.bedZ = 34; } }
-    if (!j.rev) { for (const o of j.objects) if (o.kind === 'rack' && (o.h === 168 || o.h === 144) && Math.max(0, ...(o.beams || [])) <= 120) o.h = 120; } j.rev = 4; // racks switched to 10 ft frames at the owner's request
+    if (!j.rev) { for (const o of j.objects) if (o.kind === 'rack' && (o.h === 168 || o.h === 144) && Math.max(0, ...(o.beams || [])) <= 120) o.h = 120; } j.rev = 5; // racks switched to 10 ft frames at the owner's request
     j.settings = { ...DEFAULT_SETTINGS, ...(j.settings || {}) }; j.targets = { ...DEFAULT_TARGETS, ...(j.targets || {}) }; return { state: j, notes: [] };
   }
   const list = j && (j.scene || j.objects || j.items); if (!Array.isArray(list)) throw new Error('Not a recognised Landrone layout file.');
