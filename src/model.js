@@ -145,7 +145,17 @@ export function rackClear(r) { return r.w - 2 * r.upright; }
 export function slotLx(r, i) { const c = rackClear(r); return -c / 2 + (i + 0.5) * c / r.slots; }
 export function clearHeight(r, li) { const L = rackLevels(r); return li + 1 < L.length ? L[li + 1] - BEAM_T - L[li] : Infinity; }
 export function children(p) { return S.objects.filter(o => o.at && o.at.id === p.id); }
-export function slotLoad(r, li, si) { return S.objects.find(o => o.at && o.at.id === r.id && o.at.level === li && o.at.slot === si); }
+export function slotLoad(r, li, si) { return S.objects.find(o => o.at && o.at.id === r.id && o.at.level === li && si >= o.at.slot && si < o.at.slot + (o.at.span || 1)); } // a wide load can span several positions
+export function spanLx(r, si, span) { return (slotLx(r, si) + slotLx(r, Math.min(r.slots - 1, si + (span || 1) - 1))) / 2; }
+export function findSpan(r, li, load, lx) { // narrowest run of free positions on a level that the load fits across, nearest to local x = lx
+  let last = null, anyFree = false;
+  for (let span = 1; span <= r.slots; span++) { let best = null;
+    for (let s0 = 0; s0 + span <= r.slots; s0++) { let free = true; for (let i = s0; i < s0 + span; i++) if (slotLoad(r, li, i)) free = false; if (!free) continue; anyFree = true;
+      const fit = slotFit(r, li, load, span); last = fit; if (fit.lvl === 'no') continue; const dist = Math.abs(spanLx(r, s0, span) - lx); if (!best || dist < best.dist) best = { si: s0, span, fit, dist }; }
+    if (best) return best; }
+  const hint = ' Click a crate on that level and use “Take down to floor” to clear it.';
+  return { err: !anyFree ? `${r.name} level ${li} is full.${hint}` : last && /too wide/.test(last.msgs[0]) ? `${load.name} is too wide for one position, so it needs two empty positions side by side on ${r.name} level ${li}, and only one is empty.${hint}` : `Won't fit: ${last ? last.msgs[0] : 'no room'}.` };
+}
 export function baseZ(o) {
   if (!o.at) return 0; if (o.at.hand) return o.at.z || 0; const p = byId(o.at.id); if (!p) return 0;
   if (o.at.fork) return p.forkZ;
@@ -174,7 +184,7 @@ export function resolve() { // derive world positions of attached objects from t
   applySite();
   for (const o of S.objects) if (o.at && !o.at.hand && !byId(o.at.id)) delete o.at;
   for (const p of S.objects) {
-    if (p.kind === 'rack') for (const o of children(p)) { const c = toWorld(p, slotLx(p, Math.min(o.at.slot, p.slots - 1)), o.at.ly || 0); o.x = c[0]; o.y = c[1]; }
+    if (p.kind === 'rack') for (const o of children(p)) { const c = toWorld(p, spanLx(p, Math.min(o.at.slot, p.slots - 1), o.at.span), o.at.ly || 0); o.x = c[0]; o.y = c[1]; }
     else if (p.kind === 'shelf' || p.kind === 'bench') {
       const ch = children(p);
       p.levels.forEach((z, li) => { const it = ch.filter(o => o.at.level === li); const pk = packLevel(p, it) || it.map(() => ({ lx: 0, ly: 0 }));
@@ -185,9 +195,10 @@ export function resolve() { // derive world positions of attached objects from t
 }
 export function minLift() { const f = S.objects.filter(o => o.kind === 'forklift'); return f.length ? Math.min(...f.map(o => o.maxLift)) : 170; }
 
-export function slotFit(r, li, load) {
+export function slotFit(r, li, load, span) {
+  span = span || (load.at && load.at.id === r.id && load.at.span) || 1;
   const st = S.settings, msgs = []; let lvl = 'ok'; const bad = m => { lvl = 'no'; msgs.push(m); }, warn = m => { if (lvl === 'ok') lvl = 'warn'; msgs.push(m); };
-  const [lw, ld] = alongAcross(load, r), e = env(load), sw = rackClear(r) / r.slots, z = rackLevels(r)[li], ch = clearHeight(r, li);
+  const [lw, ld] = alongAcross(load, r), e = env(load), sw = rackClear(r) / r.slots * span, z = rackLevels(r)[li], ch = clearHeight(r, li);
   if (lw + st.sideClr > sw + 0.01) bad(`too wide: ${fmt(lw)}″ + ${st.sideClr}″ clearance > ${fmt(sw)}″ slot`);
   if (e.h + st.liftClr > ch + 0.01) bad(`too tall: ${fmt(e.h)}″ + ${st.liftClr}″ lift clearance > ${fmt(ch)}″ clear height`);
   if (li > 0 && z + st.liftClr > minLift()) bad(`beam at ${fmt(z)}″ is above forklift reach (${minLift()}″ max lift)`);
@@ -202,9 +213,9 @@ export function slotFit(r, li, load) {
 }
 
 // ---- aisle analysis ---------------------------------------------------------
-function obstacles(except) {
+function obstacles(except, noLoads) {
   const a = SITE.fixed.map(f => ({ ...f }));
-  for (const o of S.objects) if (!o.at && o !== except && o.kind !== 'forklift' && o.kind !== 'zone') a.push({ ...aabb(o), name: o.name, id: o.id });
+  for (const o of S.objects) if (!o.at && o !== except && o.kind !== 'forklift' && o.kind !== 'zone' && !(noLoads && (o.kind === 'load' || o.kind === 'pallet'))) a.push({ ...aabb(o), name: o.name, id: o.id });
   return a;
 }
 export function gap(a, n, obs) { // clear distance from rect a in axis direction n=[±1,0]|[0,±1] across a's full lateral extent
@@ -218,8 +229,8 @@ export function gap(a, n, obs) { // clear distance from rect a in axis direction
   return { dist: best, what };
 }
 export function gaps(o) { const a = aabb(o), obs = obstacles(o); return { left: gap(a, [-1, 0], obs), right: gap(a, [1, 0], obs), rear: gap(a, [0, -1], obs), front: gap(a, [0, 1], obs) }; }
-export function rackAisle(r) {
-  const a = aabb(r), obs = obstacles(r); const sides = [1, -1].map(s => { const n = dir(r, 0, s); return { s, n, ...gap(a, n, obs) }; });
+export function rackAisle(r, noLoads) {
+  const a = aabb(r), obs = obstacles(r, noLoads); const sides = [1, -1].map(s => { const n = dir(r, 0, s); return { s, n, ...gap(a, n, obs) }; });
   const best = sides[0].dist >= sides[1].dist ? sides[0] : sides[1];
   return { sides, best };
 }
@@ -293,12 +304,11 @@ export function setDown(f) { // returns {err} or {msg}
     const L = rackLevels(rack); let li = -1; for (let i = 0; i < L.length; i++) if (L[i] <= f.forkZ + 0.01) li = i;
     if (li < 0 || f.forkZ - L[li] > 12) return { err: `Forks at ${fmt(f.forkZ)}″: lower to within 12″ above a level (${L.map(fmt).join('″, ')}″) before releasing.` };
     const lv = toLocal(rack, c.x, c.y), lx = lv[0];
-    let si = 0, bd = 1e9; for (let i = 0; i < rack.slots; i++) { const d = Math.abs(slotLx(rack, i) - lx); if (d < bd) { bd = d; si = i; } }
-    if (bd > 10) return { err: `Load is ${fmt(bd)}″ off the centre of the nearest bay position — line up with the slot first.` };
-    if (slotLoad(rack, li, si)) return { err: `${rack.name} level ${li} position ${si + 1} is already occupied.` };
-    const probe = { ...c, rot: sq, at: undefined }, fit = slotFit(rack, li, probe); if (fit.lvl === 'no') return { err: `Won't fit: ${fit.msgs[0]}.` };
-    c.rot = sq; const lim = Math.abs(rack.d - alongAcross(c, rack)[1]) / 2 + 1; c.at = { id: rack.id, level: li, slot: si, ly: Math.round(Math.max(-lim, Math.min(lim, lv[1])) * 10) / 10 }; resolve();
-    return { msg: `Placed ${c.name} on ${rack.name}, level ${li} (${fmt(L[li])}″), position ${si + 1}.` + (fit.msgs.length ? ' Note: ' + fit.msgs.join('; ') + '.' : '') };
+    const probe = { ...c, rot: sq, at: undefined }, fs = findSpan(rack, li, probe, lx); if (fs.err) return { err: fs.err };
+    if (fs.dist > rackClear(rack) / rack.slots / 2 + 10) return { err: `Load is ${fmt(fs.dist)}″ off the nearest free spot it fits — line up with it first.` };
+    const fit = fs.fit, si = fs.si;
+    c.rot = sq; const lim = Math.abs(rack.d - alongAcross(c, rack)[1]) / 2 + 1; c.at = { id: rack.id, level: li, slot: si, ly: Math.round(Math.max(-lim, Math.min(lim, lv[1])) * 10) / 10 }; if (fs.span > 1) c.at.span = fs.span; resolve();
+    return { msg: `Placed ${c.name} on ${rack.name}, level ${li} (${fmt(L[li])}″), position ${si + 1}${fs.span > 1 ? '–' + (si + fs.span) + ' (across ' + fs.span + ' positions)' : ''}.` + (fit.msgs.length ? ' Note: ' + fit.msgs.join('; ') + '.' : '') };
   }
   if (f.forkZ > 6) return { err: `Forks are at ${fmt(f.forkZ)}″ — lower to 6″ or less to set down on the floor.` };
   delete c.at; c.rot = sq; snapObj(c); const fw = dir(f, 0, -1);
@@ -311,12 +321,13 @@ export function setDown(f) { // returns {err} or {msg}
   return { msg: `Set ${c.name} down on the floor.` };
 }
 export function alignTo(f, rack, li, si) { // geometric shortcut: does NOT check a traversable route
-  const A = rackAisle(rack), s = A.best.s, c = forkLoad(f), z = rackLevels(rack)[li];
+  const A = rackAisle(rack), s = rackAisle(rack, true).best.s, c = forkLoad(f), z = rackLevels(rack)[li]; // pick the open side by the building and equipment, not by loose pallets standing in the aisle
   f.rot = mod(rack.rot + (s > 0 ? 0 : 180), 360);
   const stored = slotLoad(rack, li, si), ref = c || stored;
   const ly = (() => { const L = forkLength(f); const ld = ref ? alongAcross(ref, f)[1] : f.forkLen; return -L / 2 + f.forkLen - ld / 2; })();
   const ld = ref ? alongAcross(ref, rack)[1] : f.forkLen;
-  const t = toWorld(rack, slotLx(rack, si), stored && !c ? (stored.at.ly || 0) : s * (rack.d / 2 + 1 - ld / 2)), v = dir(f, 0, ly); f.x = t[0] - v[0]; f.y = t[1] - v[1];
+  const fsA = c && !stored ? findSpan(rack, li, { ...c, rot: mod(Math.round(c.rot / 90) * 90, 360), at: undefined }, slotLx(rack, si)) : null;
+  const t = toWorld(rack, stored && !c ? spanLx(rack, stored.at.slot, stored.at.span) : fsA && !fsA.err ? spanLx(rack, fsA.si, fsA.span) : slotLx(rack, si), stored && !c ? (stored.at.ly || 0) : s * (rack.d / 2 + 1 - ld / 2)), v = dir(f, 0, ly); f.x = t[0] - v[0]; f.y = t[1] - v[1];
   const bk = dir(f, 0, 1); for (let i = 0; i < 16 && polyOv(bodyPoly(f), aabb(rack)); i++) { f.x += bk[0]; f.y += bk[1]; } // never park the truck body inside the rack
   const want = c ? z + (li > 0 ? S.settings.liftClr + 2 : 0) : z; f.forkZ = Math.min(f.maxLift, want); resolve();
   const notes = []; if (want > f.maxLift) notes.push(`level needs forks at ${fmt(want)}″ but max lift is ${f.maxLift}″`);
@@ -334,15 +345,13 @@ export function handPlace(o, p, li) {
   if (!packLevel(p, [...items, o])) return 'No room left on that shelf level.';
   o.at = { id: p.id, level: li }; S.objects.splice(S.objects.indexOf(o), 1); S.objects.push(o); resolve(); return null;
 }
-export function rackPlace(o, r, li, si) { // editor shortcut: put a liftable load straight onto a rack position (no forklift driving)
+export function rackPlace(o, r, li, si) { // editor shortcut: put a liftable load straight onto a rack position (no forklift driving); wide loads take two or more positions
   if (!isLiftable(o)) return { err: `${o.name} has to be on a pallet (tick “On a 40 × 42 pallet”) before it can go on a pallet rack.` };
-  if (slotLoad(r, li, si)) return { err: `${r.name} level ${li} position ${si + 1} is already occupied.` };
-  const keep = { rot: o.rot, at: o.at }; let best = null;
-  for (const rot of [r.rot, mod(r.rot + 90, 360)]) { o.rot = rot; const f = slotFit(r, li, o); if (!best || (best.f.lvl === 'no' && f.lvl !== 'no')) best = { rot, f }; if (f.lvl === 'ok') break; }
-  if (best.f.lvl === 'no') { o.rot = keep.rot; const e = env(o), need = Math.min(e.w, e.d) + S.settings.sideClr, wide = /too wide/.test(best.f.msgs[0]) && r.slots > 1 && need <= rackClear(r);
-    return { err: `Won't fit: ${best.f.msgs[0]}.` + (wide ? ` Select ${r.name} and set “Positions per level” to 1 — that gives ${fmt(rackClear(r))}″, enough for this.` : '') }; }
-  o.rot = best.rot; o.at = { id: r.id, level: li, slot: si }; resolve();
-  return { msg: `Placed ${o.name} on ${r.name}, level ${li}, position ${si + 1}.` + (best.f.msgs.length ? ' Note: ' + best.f.msgs.join('; ') + '.' : '') };
+  const keepRot = o.rot; let best = null;
+  for (const rot of [r.rot, mod(r.rot + 90, 360)]) { o.rot = rot; const fs = findSpan(r, li, o, slotLx(r, si)); if (fs.err) { best = best || fs; continue; } if (!best || best.err || fs.span < best.span || (fs.span === best.span && best.fit.lvl !== 'ok' && fs.fit.lvl === 'ok')) best = { ...fs, rot }; }
+  if (best.err) { o.rot = keepRot; return { err: best.err }; }
+  o.rot = best.rot; o.at = { id: r.id, level: li, slot: best.si }; if (best.span > 1) o.at.span = best.span; resolve();
+  return { msg: `Placed ${o.name} on ${r.name}, level ${li}, position ${best.si + 1}${best.span > 1 ? '–' + (best.si + best.span) + ' (across ' + best.span + ' positions)' : ''}.` + (best.fit.msgs.length ? ' Note: ' + best.fit.msgs.join('; ') + '.' : '') };
 }
 export function rollIn(o) { // park a rolling cart in a free floor-level bay of the rack it was left in; returns {msg}|{err}|null
   if (!o.cart || o.at) return null; const r = S.objects.find(q => q.kind === 'rack' && !q.at && o.x > aabb(q).x0 && o.x < aabb(q).x1 && o.y > aabb(q).y0 && o.y < aabb(q).y1); if (!r) return null;
@@ -406,10 +415,10 @@ export function conflicts() {
     const A = rackAisle(r);
     for (const z of fl.filter(o => o.kind === 'zone')) if (ov(accessZone(r), aabb(z))) P('warn', `${z.name} lies inside the forklift access zone of ${r.name} — repair work and rack loading would share the same floor`, z.id, r.id);
     if (A.best.dist < q - 0.01) P('warn', `${r.name}: clear aisle ${fmt(A.best.dist)}″ (${ftin(A.best.dist)}) to ${A.best.what} is below ${fmt(q)}″ — ${src}`, r.id);
-    rackLevels(r).forEach((z, li) => { for (let si = 0; si < r.slots; si++) { const l = slotLoad(r, li, si); if (!l) continue; const ft = slotFit(r, li, l);
+    rackLevels(r).forEach((z, li) => { for (let si = 0; si < r.slots; si++) { const l = slotLoad(r, li, si); if (!l || l.at.slot !== si) continue; const ft = slotFit(r, li, l);
       if (r.floorClear && li === 0 && !l.cart) P('warn', `${l.name} is on the floor level of ${r.name}, which is meant to stay clear for rolling drone carts`, l.id, r.id);
       if (ft.lvl === 'no') P('err', `${l.name} in ${r.name} L${li}/P${si + 1}: ${ft.msgs[0]}`, l.id, r.id); else if (ft.msgs.length) P('warn', `${l.name} in ${r.name} L${li}/P${si + 1}: ${ft.msgs.join('; ')}`, l.id); } });
-    for (const l of children(r)) if (l.at.slot >= r.slots || l.at.level >= rackLevels(r).length) P('err', `${l.name} is assigned to a rack position that no longer exists`, l.id, r.id);
+    for (const l of children(r)) if (l.at.slot + (l.at.span || 1) - 1 >= r.slots || l.at.level >= rackLevels(r).length) P('err', `${l.name} is assigned to a rack position that no longer exists`, l.id, r.id);
   }
   const nb = S.objects.filter(o => o.battery).length; if (nb) P('info', `${nb} battery carton(s) in the layout — battery storage needs a separate fire/storage review`);
   return out;
@@ -417,7 +426,7 @@ export function conflicts() {
 
 export function metrics() {
   const fl = S.objects.filter(o => !o.at), racks = fl.filter(o => o.kind === 'rack'); const area = o => { const [a, b] = foot(o); return a * b / 144; };
-  let pos = 0, occ = 0, bays = 0, inBays = 0; for (const r of racks) { const ch = children(r); pos += (rackLevels(r).length - (r.floorClear ? 1 : 0)) * r.slots; occ += ch.filter(c => !(r.floorClear && c.at.level === 0)).length; if (r.floorClear) { bays += r.slots; inBays += ch.filter(c => c.at.level === 0).length; } }
+  let pos = 0, occ = 0, bays = 0, inBays = 0; for (const r of racks) { const ch = children(r); pos += (rackLevels(r).length - (r.floorClear ? 1 : 0)) * r.slots; occ += ch.filter(c => !(r.floorClear && c.at.level === 0)).reduce((n, c) => n + (c.at.span || 1), 0); if (r.floorClear) { bays += r.slots; inBays += ch.filter(c => c.at.level === 0).length; } }
   const c = conflicts(), aisles = racks.map(r => rackAisle(r).best.dist);
   const inv = {}; for (const o of S.objects) if (o.kind === 'load' || o.kind === 'pallet') { const k = inv[o.type] || (inv[o.type] = { scene: 0, stored: 0 }); k.scene++; if (o.at && !o.at.fork && !o.at.hand) k.stored++; }
   const major = ['dronecart', 't100', 't70p', 't50', 't25p', 'roadrunner']; let tgt = 0, placed = 0, stored = 0;
